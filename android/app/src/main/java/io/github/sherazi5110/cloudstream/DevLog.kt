@@ -57,10 +57,15 @@ object DevLog {
     private val appTags = setOf("StreamGoat", "player", "music", "wetrakr", "trackers", "plugins", "livetv", "yt", "site", "repos",
         "remux", "downloads", "vlc", "update", "translate", "stremio", "metadata", "logos", "dns", "cookies", "StreamProxy",
         "MainActivity", "CrashReport", "DevLog", "AndroidRuntime")
+    private val systemTags = listOf("ViewRoot", "VRI", "Oplus", "Looper", "InputEventReceiver", "Choreographer", "Binder")
     internal fun isAppError(line: String): Boolean {
         if (!Regex(""" [EF]/""").containsMatchIn(line) || isHarmless(line)) return false
         val tag = Regex(""" [EF]/([^(:]+)""").find(line)?.groupValues?.get(1)?.trim().orEmpty()
-        return tag in appTags || "io.github.sherazi5110" in line || "FATAL EXCEPTION" in line
+        // The app's own code in a stack trace counts, whatever logged it; the package's name in a message doesn't (the
+        // phone's own services name the app they speak for: "Config package …#io.github.sherazi5110.cloudstream", "failed
+        // to find setSchedAffinity method io.github…"), nor a phone maker's diagnostic trace (ViewRootImplExtImpl).
+        val appFrame = Regex("""\bat io\.github\.sherazi5110\.""").containsMatchIn(line) && !systemTags.any { tag.startsWith(it) }
+        return tag in appTags || appFrame || "FATAL EXCEPTION" in line
     }
 
     /** The app was put away: this run's warnings and errors since the last time, when there was an error. */

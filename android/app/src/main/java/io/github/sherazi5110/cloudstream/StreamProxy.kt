@@ -106,7 +106,8 @@ object StreamProxy {
                 pool.execute {
                     while (!s.isClosed) {
                         val socket = runCatching { s.accept() }.getOrNull() ?: continue
-                        pool.execute { socket.use { handle(it) } }
+                        // A Chromecast hanging up mid-request closed the app here ("Software caused connection abort").
+                        pool.execute { socket.use { runCatching { handle(it) }.onFailure { e -> android.util.Log.w("StreamProxy", "cast request failed", e) } } }
                     }
                 }
             }

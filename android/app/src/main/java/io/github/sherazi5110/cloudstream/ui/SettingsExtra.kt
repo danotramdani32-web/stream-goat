@@ -245,8 +245,8 @@ internal fun BackupSection() {
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
-        PillButton("Back up", Icons.Filled.Backup, compact = true) { save.launch(Backup.fileName()) }
-        PillButton("Restore", Icons.Filled.Restore, primary = false, compact = true) { open.launch(arrayOf("application/json", "text/plain", "*/*")) }
+        PillButton("Back up", Icons.Filled.Backup, compact = true) { runCatching { save.launch(Backup.fileName()) }.onFailure { App.toast("This device has no file picker: use Google Drive backup above") } }
+        PillButton("Restore", Icons.Filled.Restore, primary = false, compact = true) { runCatching { open.launch(arrayOf("application/json", "text/plain", "*/*")) }.onFailure { App.toast("This device has no file picker: use Google Drive backup above") } }
     }
     if (restored) {
         Hint("Restart the app to finish.")

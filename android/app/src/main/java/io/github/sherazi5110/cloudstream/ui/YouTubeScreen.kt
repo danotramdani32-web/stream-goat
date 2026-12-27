@@ -201,8 +201,9 @@ private object YtTab {
 @Composable
 fun YouTubeScreen() {
     val scope = rememberCoroutineScope()
-    val page = YtTab.stack.last()
-    BackHandler(enabled = YtTab.stack.size > 1) { YtTab.stack.removeAt(YtTab.stack.lastIndex) }
+    // Never empty: Back pressed twice quickly ran with the old "more than one page" and removed the last page (crash).
+    val page = YtTab.stack.lastOrNull() ?: YtPage.Section("Home")
+    BackHandler(enabled = YtTab.stack.size > 1) { if (YtTab.stack.size > 1) YtTab.stack.removeAt(YtTab.stack.lastIndex) }
     LaunchedEffect(Unit) { Yt.init(App.context); Yt.refreshAccount() }
     var signingIn by remember { mutableStateOf(false) }
     val wide = isWide || isTv

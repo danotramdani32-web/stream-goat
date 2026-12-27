@@ -80,7 +80,7 @@ class VlcEngine : PlaybackEngine {
                 player.play()
                 player.volume = r.volume
                 player.rate = r.rate
-                player.videoScale = r.zoom.scale
+                onMain { player.videoScale = r.zoom.scale }
             } finally { opening = false }
         }
     }
@@ -90,7 +90,14 @@ class VlcEngine : PlaybackEngine {
     override fun seekTo(ms: Long) = VlcThread.run { player.setTime(ms) }
     override fun setRate(rate: Float) = VlcThread.run { player.rate = rate }
     override fun setVolume(percent: Int) = VlcThread.run { player.volume = percent }
-    override fun setZoom(z: Zoom) { zoom = z; VlcThread.run { player.videoScale = z.scale } }
+    override fun setZoom(z: Zoom) { zoom = z; onMain { player.videoScale = z.scale } }
+
+    /**
+     * The zoom resizes the picture's view (libVLC's VideoHelper), which Android allows on the main thread only: from
+     * VLC's own thread it failed ("Only the original thread that created a view hierarchy can touch its views").
+     */
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private fun onMain(block: () -> Unit) { main.post { runCatching(block).onFailure { android.util.Log.w("vlc", "zoom failed", it) } } }
     override fun setDelays(audioMs: Long, subtitleMs: Long) {
         val sub = subtitleMs * 1000; val audio = audioMs * 1000
         VlcThread.run { if (player.spuDelay != sub) player.spuDelay = sub; if (player.audioDelay != audio) player.audioDelay = audio }
@@ -122,7 +129,7 @@ class VlcEngine : PlaybackEngine {
             runCatching { player.attachViews(l, null, true, !hdr) }
         }
         val scale = zoom.scale
-        VlcThread.run { player.videoScale = scale }
+        onMain { player.videoScale = scale }
     }
 
     // Detaching waits for libVLC's lock, which a stuck network read can hold for seconds: never on the main thread

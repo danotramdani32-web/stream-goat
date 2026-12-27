@@ -129,7 +129,7 @@ fun ExtensionsScreen() {
                             App.toast(if (updated.isEmpty()) "Everything is up to date" else "Updated ${updated.joinToString()}")
                         }
                     }
-                    if (!isTv) PillButton("From file", Icons.Filled.FileOpen, primary = false, compact = true) { picker.launch(arrayOf("*/*")) }
+                    if (!isTv) PillButton("From file", Icons.Filled.FileOpen, primary = false, compact = true) { runCatching { picker.launch(arrayOf("*/*")) }.onFailure { App.toast("This device has no file picker") } }
                 }
             }
             // Sites the person adds themselves, opened like an extension (the app ships none and doesn't check them).
