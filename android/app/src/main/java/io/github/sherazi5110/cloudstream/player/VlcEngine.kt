@@ -96,7 +96,6 @@ class VlcEngine : PlaybackEngine {
      * The zoom resizes the picture's view (libVLC's VideoHelper), which Android allows on the main thread only: from
      * VLC's own thread it failed ("Only the original thread that created a view hierarchy can touch its views").
      */
-    private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private fun onMain(block: () -> Unit) { main.post { runCatching(block).onFailure { android.util.Log.w("vlc", "zoom failed", it) } } }
     override fun setDelays(audioMs: Long, subtitleMs: Long) {
         val sub = subtitleMs * 1000; val audio = audioMs * 1000
