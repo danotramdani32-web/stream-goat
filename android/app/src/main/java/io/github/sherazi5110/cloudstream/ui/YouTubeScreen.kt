@@ -314,6 +314,7 @@ private fun TopRow(chips: Boolean, onSignIn: () -> Unit) {
             }
         }
         // Refresh: the page showing (Home: new recommendations) loads again. Tapping the section you're on does it too.
+        if (isWide || isTv) YtTopPill(Modifier.weight(0.42f, fill = false))
         RoundButton(Icons.Filled.Refresh, "Refresh", size = 48.dp) { YtTab.refresh() }
         Box {
             if (Yt.signedIn) Chip(Yt.accountName ?: "You", false, icon = Icons.Filled.AccountCircle) { menu = true }

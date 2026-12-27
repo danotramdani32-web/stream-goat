@@ -1,5 +1,6 @@
 package io.github.sherazi5110.cloudstream.ui
 
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.widthIn
@@ -112,7 +113,8 @@ fun AppRoot() {
     // The page and the glass background are what glass bars, sheets and menus blur (the bars are drawn beside
     // them, not inside, as the blur needs).
     val haze = androidx.compose.runtime.remember { dev.chrisbanes.haze.HazeState() }
-    BoxWithConstraints(keeper.fillMaxSize().background(Palette.background)) {
+    // The remote's media keys work for Music, Podcasts and the YouTube pill (the video players have their own).
+    BoxWithConstraints(keeper.fillMaxSize().background(Palette.background).onPreviewKeyEvent { mediaKey(it) }) {
         if (ThemeState.mode == ThemeMode.GLASS) GlassBackdrop(Modifier.fillMaxSize().hazeSource(haze, zIndex = 0f))
         val wide = isTv || maxWidth > maxHeight
         // TV: every page scrolls only when what's selected would leave the screen. Android TV's own rule re-aims the
@@ -133,7 +135,8 @@ fun AppRoot() {
             if (wide) Box(Modifier.fillMaxSize()) {
                 // The top bar floats over the page; pages other than Home start below it (Home's artwork runs under it).
                 // The music player covers the whole screen, the top bar too.
-                val musicPlayer = top == null && Nav.tab == Tab.MUSIC && MusicUi.playerOpen && io.github.sherazi5110.cloudstream.Music.current != null
+                val musicPlayer = top == null && (Nav.tab == Tab.MUSIC && MusicUi.playerOpen && io.github.sherazi5110.cloudstream.Music.current != null ||
+                    Nav.tab == Tab.PODCASTS && podcastPlayerOpen)
                 val underBar = top == null && Nav.tab == Tab.HOME || musicPlayer
                 Box(Modifier.fillMaxSize().hazeSource(haze, zIndex = 1f).then(if (top == null && !underBar) Modifier.statusBarsPadding().padding(top = TopNavHeight) else Modifier)) {
                     Content(top, saved)
@@ -146,7 +149,8 @@ fun AppRoot() {
                 YtMiniPlayer(Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 20.dp))
             } else Column(Modifier.fillMaxSize()) {
                 // Phone: Live TV, Sports, Music and YouTube open with the section chips (Home draws its own, in its list).
-                val musicPlayer = top == null && Nav.tab == Tab.MUSIC && MusicUi.playerOpen && io.github.sherazi5110.cloudstream.Music.current != null
+                val musicPlayer = top == null && (Nav.tab == Tab.MUSIC && MusicUi.playerOpen && io.github.sherazi5110.cloudstream.Music.current != null ||
+                    Nav.tab == Tab.PODCASTS && podcastPlayerOpen)
                 val chips = top == null && Nav.tab in sectionTabs() && Nav.tab != Tab.HOME && !musicPlayer
                 Column(Modifier.weight(1f)) {
                     if (chips) SectionChips(Modifier.statusBarsPadding())

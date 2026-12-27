@@ -1,5 +1,11 @@
 package io.github.sherazi5110.cloudstream.ui
 
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -82,6 +88,8 @@ private object PodcastUi {
     var dockTab by mutableStateOf("subtitles")
     /** Phone: the player open on half the screen. */
     var sheet by mutableStateOf(false)
+    /** The full player showing only the subtitles, large. */
+    var subsFull by mutableStateOf(false)
     var allFeatured by mutableStateOf(false)
 }
 
@@ -108,23 +116,16 @@ fun PodcastsScreen() {
     val wide = docked
     // Stop closes the player but left the half-screen player marked open: the first Back then did nothing.
     LaunchedEffect(PodcastPlayer.episode == null) { if (PodcastPlayer.episode == null) PodcastUi.sheet = false }
-    val sheetOpen = PodcastUi.sheet && PodcastPlayer.episode != null && !wide
-    BackHandler(enabled = PodcastUi.open != null || sheetOpen) { if (sheetOpen) PodcastUi.sheet = false else PodcastUi.open = null }
-    if (wide) Row(Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Box(Modifier.weight(1f).fillMaxHeight()) { Browse() }
-        Dock(Modifier.width(if (isTv) 380.dp else 345.dp).fillMaxHeight())
-    } else androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-        // The player open: a little more than half the screen, so its subtitles have room above the controls
-        // (in a short window, two thirds).
-        val short = maxHeight < 640.dp
-        val open = PodcastPlayer.episode != null && PodcastUi.sheet
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(if (!open) 1f else if (short) 1f else 0.8f)) { Browse() }
-            if (PodcastPlayer.episode != null) {
-                if (PodcastUi.sheet) PhonePlayer(Modifier.weight(if (short) 2f else 1.2f).fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp))
-                else MiniPlayer()
-            }
-        }
+    val sheetOpen = PodcastUi.sheet && PodcastPlayer.episode != null
+    BackHandler(enabled = PodcastUi.open != null || sheetOpen) {
+        if (PodcastUi.subsFull) PodcastUi.subsFull = false else if (sheetOpen) PodcastUi.sheet = false else PodcastUi.open = null
+    }
+    if (sheetOpen) { FullPodcastPlayer(); return }
+    if (wide) Box(Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp)) { Browse() }
+    else Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) { Browse() }
+        // Phones: the pill at the bottom; tap opens the player on the whole screen.
+        if (PodcastPlayer.episode != null) PodcastPill(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
     }
 }
 
@@ -180,7 +181,10 @@ private fun FilterBar(wide: Boolean) {
         }
     }
     if (wide) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        tabs(); Spacer(Modifier.weight(1f)); search(Modifier.width(300.dp))
+        tabs(); Spacer(Modifier.weight(1f))
+        // Tablets and TVs: what's playing, in a pill beside the search.
+        if (PodcastPlayer.episode != null) PodcastPill(Modifier.weight(1f, fill = false))
+        search(Modifier.width(if (PodcastPlayer.episode != null) 240.dp else 300.dp))
     } else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // A narrow window: the tabs scroll sideways instead of breaking a word over two lines.
         Box(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) { tabs() }
@@ -459,31 +463,6 @@ private fun time(ms: Long): String {
 
 // ---------------------------------------------------------------- the player
 
-/** Tablets and TVs: the dock on the right, as in the design, with the live subtitles as its first pane. */
-@Composable
-private fun Dock(modifier: Modifier) {
-    val e = PodcastPlayer.episode
-    Column(modifier.clip(RoundedCornerShape(18.dp)).background(Palette.surface).border(1.dp, Line, RoundedCornerShape(18.dp)).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        DockTabs()
-        if (e == null) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(if (PodcastUi.dockTab == "queue" && PodcastPlayer.queue.isNotEmpty()) "" else "Pick an episode to play it here.", color = Palette.muted, textAlign = TextAlign.Center)
-            }
-            if (PodcastUi.dockTab == "queue") QueuePane(Modifier.weight(1f))
-            return@Column
-        }
-        NowCard()
-        Controls()
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (PodcastUi.dockTab) {
-                "notes" -> NotesPane()
-                "queue" -> QueuePane(Modifier.fillMaxSize())
-                else -> LiveSubtitles()
-            }
-        }
-    }
-}
 
 @Composable
 private fun DockTabs() {
@@ -499,46 +478,7 @@ private fun DockTabs() {
     }
 }
 
-/** Phones: the episode on one line (art, title, show and length, stop). */
-@Composable
-private fun NowRow() {
-    val e = PodcastPlayer.episode ?: return
-    val s = PodcastPlayer.show
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xB83E121C), Color(0xEB140E18))))
-        .border(1.dp, Line, RoundedCornerShape(12.dp)).padding(start = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        NetImage(e.image ?: s?.artwork, Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)))
-        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-            Text(e.title, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(s?.title?.takeIf { it.isNotBlank() }, e.durationSec.takeIf { it > 0 }?.let { time(it * 1000) }).joinToString(" • "),
-                fontSize = 11.sp, color = Palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        IconAction(Icons.Filled.Close, "Stop") { PodcastPlayer.close() }
-    }
-}
 
-@Composable
-private fun NowCard() {
-    val e = PodcastPlayer.episode ?: return
-    val s = PodcastPlayer.show
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xB83E121C), Color(0xEB140E18))))
-        .border(1.dp, Line, RoundedCornerShape(14.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${s?.title.orEmpty().uppercase()} • AUDIO", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF9696), maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            IconAction(Icons.Filled.Close, "Stop") { PodcastPlayer.close() }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            NetImage(e.image ?: s?.artwork, Modifier.size(44.dp).clip(RoundedCornerShape(9.dp)))
-            Column(Modifier.padding(start = 10.dp)) {
-                Text(e.title, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(listOfNotNull(s?.author?.takeIf { it.isNotBlank() }, e.durationSec.takeIf { it > 0 }?.let { time(it * 1000) }).joinToString(" • "),
-                    fontSize = 12.sp, color = Palette.muted, maxLines = 1)
-            }
-        }
-    }
-}
 
 /** The timeline, −15 / Pause / +30, and Speed · Trim silence · Sleep. */
 @Composable
@@ -553,11 +493,17 @@ private fun Controls(compact: Boolean = false) {
             Text(if (dur > 0) time(dur) else "", fontSize = 11.sp, color = Palette.muted)
         }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (compact) Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally) else Arrangement.SpaceBetween,
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (compact) 18.dp else 28.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically) {
         CtrlPill("−15s") { PodcastPlayer.skip(-15_000) }
-        Text(if (PodcastPlayer.loading) "Loading…" else if (PodcastPlayer.playing) "Pause" else "Play", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White,
-            modifier = Modifier.clip(RoundedCornerShape(50)).background(Red).card(RoundedCornerShape(50)) { PodcastPlayer.toggle() }.padding(horizontal = 22.dp, vertical = 9.dp))
+        val playFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+        // The player takes the remote's selection when it opens, on Play/Pause.
+        LaunchedEffect(Unit) { if (isTv) { kotlinx.coroutines.delay(100); runCatching { playFocus.requestFocus() } } }
+        Box(Modifier.size(if (compact) 60.dp else 64.dp).focusRequester(playFocus).card(CircleShape) { PodcastPlayer.toggle() }.background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+            if (PodcastPlayer.loading) Spinner(Modifier.size(26.dp))
+            else Icon(if (PodcastPlayer.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (PodcastPlayer.playing) "Pause" else "Play",
+                tint = Color.Black, modifier = Modifier.size(34.dp))
+        }
         CtrlPill("+30s") { PodcastPlayer.skip(30_000) }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -617,45 +563,7 @@ private fun QueuePane(modifier: Modifier) {
     }
 }
 
-/** Phones: the mini player at the bottom (as in the design); tap opens the player on half the screen. */
-@Composable
-private fun MiniPlayer() {
-    val e = PodcastPlayer.episode ?: return
-    val left = (PodcastPlayer.duration - PodcastPlayer.position).takeIf { PodcastPlayer.duration > 0 }?.let { "${time(it)} left" }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(12.dp)).background(Surface2).border(1.dp, Line, RoundedCornerShape(12.dp))
-        .card(RoundedCornerShape(12.dp), focusScale = 1.01f) { PodcastUi.sheet = true }.padding(horizontal = 11.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.weight(1f)) {
-            Text(e.title, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(PodcastPlayer.show?.title, "${PodcastPlayer.speed}x", left).joinToString(" • "), fontSize = 10.5.sp, color = Palette.muted, maxLines = 1)
-        }
-        SmallPill("+30s", false) { PodcastPlayer.skip(30_000) }
-        SmallPill(if (PodcastPlayer.playing) "Pause" else "Play", true) { PodcastPlayer.toggle() }
-    }
-}
 
-/** Phones: the player on half the screen, the live subtitles on its top half. */
-@Composable
-private fun PhonePlayer(modifier: Modifier) {
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier.clip(RoundedCornerShape(18.dp)).background(Palette.surface).border(1.dp, Line, RoundedCornerShape(18.dp))) {
-        // Too short for all of it (a phone on its side): the player scrolls, with the subtitles a set height, so no
-        // control is cut off.
-        val scroll = maxHeight < 320.dp
-        Column(Modifier.fillMaxSize().then(if (scroll) Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { DockTabs() }
-                IconAction(Icons.Filled.KeyboardArrowDown, "Fold the player") { PodcastUi.sheet = false }
-            }
-            // Subtitles, show notes or the queue: all the room the controls leave.
-            Box((if (scroll) Modifier.height(160.dp) else Modifier.weight(1f)).fillMaxWidth()) {
-                when (PodcastUi.dockTab) { "notes" -> NotesPane(); "queue" -> QueuePane(Modifier.fillMaxSize()); else -> LiveSubtitles() }
-            }
-            NowRow()
-            Controls(compact = true)
-        }
-    }
-}
 
 /** CC: live subtitles off, as spoken, or translated into a language. */
 @Composable
@@ -718,3 +626,89 @@ private fun LiveSubtitles() {
         }
     }
 }
+
+/** The podcast player opened full screen (as the music player): tablets, TVs and phones. */
+internal val podcastPlayerOpen: Boolean get() = PodcastUi.sheet && PodcastPlayer.episode != null
+
+/** What's playing, as a pill: at the top beside the filters on tablets and TVs, at the bottom on phones. */
+@Composable
+private fun PodcastPill(modifier: Modifier = Modifier) {
+    val e = PodcastPlayer.episode ?: return
+    val left = (PodcastPlayer.duration - PodcastPlayer.position).takeIf { PodcastPlayer.duration > 0 }?.let { "${time(it)} left" }
+    PlayerPill(e.image ?: PodcastPlayer.show?.artwork, e.title, listOfNotNull(PodcastPlayer.show?.title, left).joinToString(" • "),
+        if (PodcastPlayer.duration > 0) PodcastPlayer.position.toFloat() / PodcastPlayer.duration else 0f, PodcastPlayer.playing,
+        onOpen = { PodcastUi.sheet = true }, onToggle = { PodcastPlayer.toggle() }, onClose = { PodcastPlayer.close() }, modifier = modifier,
+        extra = { IconAction(Icons.Filled.Forward30, "Forward 30 seconds") { PodcastPlayer.skip(30_000) } }, maxWidth = if (docked) 400.dp else 600.dp)
+}
+
+/**
+ * The player on the whole screen, as the music player: the cover, the show and the episode, the timeline and
+ * controls, and Subtitles · Show notes · Queue. The subtitles can fill the screen too.
+ */
+@Composable
+private fun FullPodcastPlayer() {
+    val e = PodcastPlayer.episode ?: return
+    val s = PodcastPlayer.show
+    val wide = docked
+    Box(Modifier.fillMaxSize().background(Palette.background)
+        .then(if (Palette.isAmoled) Modifier else Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+            androidx.compose.ui.graphics.lerp(Palette.background, Palette.accent, 0.30f), Palette.background, Palette.background)))).statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = if (wide) 40.dp else 16.dp).padding(top = 12.dp, bottom = 12.dp + LocalBottomInset.current)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                RoundButton(Icons.Filled.KeyboardArrowDown, "Close player", size = 44.dp) { PodcastUi.sheet = false; PodcastUi.subsFull = false }
+                Text(if (PodcastUi.subsFull) "SUBTITLES" else "NOW PLAYING", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                    letterSpacing = 2.sp, color = Palette.text.copy(alpha = 0.8f), modifier = Modifier.padding(start = 14.dp).weight(1f))
+                RoundButton(if (PodcastUi.subsFull) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen, "Full-screen subtitles", size = 44.dp,
+                    selected = PodcastUi.subsFull) { PodcastUi.subsFull = !PodcastUi.subsFull; if (PodcastUi.subsFull) PodcastUi.dockTab = "subtitles" }
+            }
+            Spacer(Modifier.height(10.dp))
+            if (PodcastUi.subsFull) {
+                Box(Modifier.weight(1f).fillMaxWidth()) { LiveSubtitles() }
+                Controls(compact = !wide)
+            } else if (wide) Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(0.4f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    NetImage(e.image ?: s?.artwork, Modifier.fillMaxWidth(0.82f).aspectRatio(1f).shadow(22.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)))
+                }
+                Column(Modifier.weight(0.6f).fillMaxHeight().padding(start = 20.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    EpisodeHeading(centered = false)
+                    Controls()
+                    DockTabs()
+                    Box(Modifier.weight(1f).fillMaxWidth()) { PlayerPane() }
+                }
+            } else Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                NetImage(e.image ?: s?.artwork, Modifier.padding(vertical = 8.dp).fillMaxWidth(0.72f).widthIn(max = 340.dp).aspectRatio(1f)
+                    .shadow(18.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)))
+                EpisodeHeading(centered = true)
+                Controls(compact = true)
+                DockTabs()
+                Box(Modifier.fillMaxWidth().height(320.dp)) { PlayerPane() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerPane() = when (PodcastUi.dockTab) {
+    "notes" -> NotesPane()
+    "queue" -> QueuePane(Modifier.fillMaxSize())
+    else -> LiveSubtitles()
+}
+
+@Composable
+private fun EpisodeHeading(centered: Boolean) {
+    val e = PodcastPlayer.episode ?: return
+    val s = PodcastPlayer.show
+    val align = if (centered) TextAlign.Center else TextAlign.Start
+    Column(Modifier.fillMaxWidth()) {
+        Text((s?.title ?: "Podcast").uppercase(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp,
+            color = Palette.accent, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align, modifier = Modifier.fillMaxWidth())
+        Text(e.title, style = if (docked) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+            color = Palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = align, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+        Text(listOfNotNull(s?.author?.takeIf { it.isNotBlank() }, e.durationSec.takeIf { it > 0 }?.let { time(it * 1000) }).joinToString(" • "),
+            style = MaterialTheme.typography.bodyMedium, color = Palette.muted, maxLines = 1, textAlign = align, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
+    }
+}
+
+/** Screenshot tests: the player open, or the pill. */
+internal fun podcastForTests(open: Boolean) { PodcastUi.sheet = open }

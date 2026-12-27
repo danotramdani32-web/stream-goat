@@ -965,6 +965,9 @@ private fun PlayerTopBar(t: Music.Track) {
         Text(if (MusicUi.lyricsFull) "LYRICS" else "NOW PLAYING", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
             letterSpacing = 2.sp, color = Palette.text.copy(alpha = 0.8f), modifier = Modifier.padding(start = 14.dp).weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Full-screen lyrics hide the controls: play/pause stays here for the remote and the mouse.
+            if (MusicUi.lyricsFull) RoundButton(if (Music.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (Music.playing) "Pause" else "Play",
+                size = 44.dp) { Music.toggle() }
             RoundButton(if (MusicUi.lyricsFull) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen, "Full-screen lyrics",
                 size = 44.dp, selected = MusicUi.lyricsFull) { MusicUi.lyricsFull = !MusicUi.lyricsFull }
         }

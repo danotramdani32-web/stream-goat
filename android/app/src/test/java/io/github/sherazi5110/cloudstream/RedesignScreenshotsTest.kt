@@ -82,6 +82,28 @@ abstract class RedesignShots(device: DeviceConfig, private val tv: Boolean) {
         }
     }
 
+    @Suppress("UNCHECKED_CAST")
+    private fun set(owner: Any, name: String, value: Any?) {
+        val f = owner.javaClass.getDeclaredField("$name\$delegate").apply { isAccessible = true }
+        (f.get(owner) as androidx.compose.runtime.MutableState<Any?>).value = value
+    }
+
+    protected fun setupPodcast(open: Boolean) {
+        Nav.tab = Tab.PODCASTS
+        set(PodcastPlayer, "show", Podcasts.Show(1, "The Daily Tech", "Tech Media", "song3", null, null))
+        set(PodcastPlayer, "episode", Podcasts.Episode("e1", "Why everyone is building AI glasses this year", "What changed, who is making them and what they cost.",
+            0L, 3125, "", null, "song3"))
+        set(PodcastPlayer, "position", 1_240_000L); set(PodcastPlayer, "duration", 3_125_000L)
+        io.github.sherazi5110.cloudstream.ui.podcastForTests(open)
+    }
+
+    protected fun setupYoutubePill() {
+        setupYoutube()
+        val yt = io.github.sherazi5110.cloudstream.ui.YtSession
+        set(yt, "item", video("vid4", "Shakira - Soltera (Official Video)", "Shakira • 40M views", 205_000))
+        set(yt, "position", 80_000L); set(yt, "duration", 205_000L)
+    }
+
     protected fun setupSports(query: String = "") {
         Nav.tab = Tab.SPORTS
         val now = System.currentTimeMillis()
@@ -168,6 +190,9 @@ class RedesignTvTest : RedesignShots(TV, tv = true) {
     @Test fun musicLyrics() { setupMusic(); MusicUi.playerOpen = true; MusicUi.lyricsFull = true; shot("tv-music-lyrics") }
     @Test fun musicSettings() { setupMusic(false); Nav.tab = Tab.MORE; Nav.stack.add(Screen.SettingsPage("MUSIC")); shot("tv-music-settings") }
     @Test fun sports() { setupSports(); shot("tv-sports") }
+    @Test fun podcastPill() { setupPodcast(false); shot("tv-podcast-pill") }
+    @Test fun podcastPlayer() { setupPodcast(true); shot("tv-podcast-player") }
+    @Test fun youtubePill() { setupYoutubePill(); shot("tv-youtube-pill") }
     @Test fun sportsSearch() { setupSports("man"); shot("tv-sports-search") }
 }
 
@@ -183,4 +208,6 @@ class RedesignPhoneTest : RedesignShots(DeviceConfig.PIXEL_5, tv = false) {
     @Test fun musicPlayer() { setupMusic(); MusicUi.playerOpen = true; shot("phone-music-player") }
     @Test fun musicSettings() { setupMusic(false); Nav.tab = Tab.MORE; Nav.stack.add(Screen.SettingsPage("MUSIC")); shot("phone-music-settings") }
     @Test fun sports() { setupSports(); shot("phone-sports") }
+    @Test fun podcastPill() { setupPodcast(false); shot("phone-podcast-pill") }
+    @Test fun podcastPlayer() { setupPodcast(true); shot("phone-podcast-player") }
 }

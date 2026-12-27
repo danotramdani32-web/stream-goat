@@ -29,6 +29,18 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 
+/** Tablets and TVs: the video playing away from its watch page, in a pill at the top of the YouTube section. */
+@Composable
+fun YtTopPill(modifier: Modifier = Modifier) {
+    val item = YtSession.item ?: return
+    if (Nav.top is Screen.YtWatch) return
+    val title = YtSession.meta?.title ?: item.title
+    val by = YtSession.meta?.author ?: item.subtitle.substringBefore('•').trim()
+    val art = item.videoId?.let { "https://i.ytimg.com/vi/$it/mqdefault.jpg" } ?: item.thumbnail
+    PlayerPill(art, title, by, if (YtSession.duration > 0) YtSession.position.toFloat() / YtSession.duration else 0f, YtSession.playing,
+        onOpen = { Nav.open(Screen.YtWatch(item)) }, onToggle = { YtSession.toggle() }, onClose = { YtSession.close() }, modifier = modifier, maxWidth = 380.dp)
+}
+
 /**
  * The YouTube video carrying on away from its watch page: on phones a bar above the tabs (the video, its title,
  * play/pause, close); on tablets a floating video in the corner with the same buttons. None on TVs. Hidden on the watch page itself and in the main player.
@@ -36,7 +48,8 @@ import androidx.media3.ui.PlayerView
 @Composable
 fun YtMiniPlayer(modifier: Modifier = Modifier) {
     // TVs: no mini player (leaving the watch page stops the video there).
-    if (isTv) return
+    // TVs and tablets: the pill at the top of the YouTube section instead (YtTopPill).
+    if (isTv || isWide) return
     val item = YtSession.item ?: return
     if (Nav.top is Screen.YtWatch || Nav.top is Screen.Player || Nav.top is Screen.WebPlayer) return
     // Only in the YouTube tab (leaving it pauses the video).
