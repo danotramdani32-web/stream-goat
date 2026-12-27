@@ -220,6 +220,10 @@ object Engine {
                     val results = withTimeout(api.searchTimeoutMs ?: DEFAULT_TIMEOUT) { api.search(query, 1)?.items.orEmpty() }.let(ContentFilter::filter)
                         .let { withoutAdultAnime(query, it) }
                     SearchBatch(api, results, null)
+                } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                    log(api, "search", e); SearchBatch(api, emptyList(), e)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e // The search was left: stop, don't keep working.
                 } catch (t: Throwable) {
                     log(api, "search", t)
                     if (many && t is com.lagradost.cloudstream3.ErrorLoadingException) refusedSearch += api.name

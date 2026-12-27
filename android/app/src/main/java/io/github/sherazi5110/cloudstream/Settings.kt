@@ -35,7 +35,9 @@ object Settings {
     )
 
     private fun store(key: String) = if (key in PROFILE_KEYS) profilePrefs else prefs
-    private fun string(key: String, def: String) = store(key).getString(key, null) ?: def
+    // A backup from another build can hold a value of another type: read as text, not a crash at every start.
+    private fun string(key: String, def: String) =
+        runCatching { store(key).getString(key, null) }.getOrElse { store(key).all[key]?.toString() } ?: def
     private fun put(key: String, value: Any) {
         store(key).edit().putString(key, value.toString()).apply()
     }
@@ -135,7 +137,7 @@ object Settings {
         set(v) = put("music_country", v)
     /** Music: song languages for its charts, in order. */
     var musicLanguages: List<String>
-        get() = string("music_languages", "").split(',').map { it.trim() }.filter { it.isNotBlank() }
+        get() = string("music_languages", "").split(',').map { it.trim() }.filter { it.isNotBlank() }.distinct()
         set(v) = put("music_languages", v.joinToString(","))
     /** Music asked for the country and languages already (its first-time setup). */
     var musicSetupDone: Boolean

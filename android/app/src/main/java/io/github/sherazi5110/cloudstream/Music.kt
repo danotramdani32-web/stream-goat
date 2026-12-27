@@ -372,7 +372,7 @@ object Music {
         position = p.number("position"); length = t.seconds * 1000
         resumeAt = position
     }
-    fun seekTo(ms: Long) { player.time = ms }
+    fun seekTo(ms: Long) { runCatching { player.time = ms } }
     /** The next song in the list; at the end, carries on with a suggestion (like YouTube Music's autoplay). */
     /** Songs after the current one. */
     val upNext: List<Track> get() = queue.drop(queue.indexOf(current) + 1)
@@ -414,7 +414,7 @@ object Music {
     }
 
     /** Leaving Music (background play off): pauses and keeps the song, to continue when you come back. */
-    fun pauseForLeaving() { if (player.isPlaying) player.pause(); savePlace(); MusicService.update() }
+    fun pauseForLeaving() { runCatching { if (player.isPlaying) player.pause() }; savePlace(); MusicService.update() }
     /** Videos take over the sound: music pauses when a video starts. */
-    fun pauseForVideo() { if (playing) player.pause() }
+    fun pauseForVideo() { if (playing) runCatching { player.pause() } }
 }

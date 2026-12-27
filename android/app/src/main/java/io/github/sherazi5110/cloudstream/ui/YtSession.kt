@@ -338,7 +338,7 @@ object YtSession {
         if (subChoice != null) {
             // The captions failed, not the video: carry on without them.
             subChoice = null
-            start(links[linkIndex], emptyList(), at)
+            links.getOrNull(linkIndex)?.let { start(it, emptyList(), at) } ?: run { error = "Couldn't play: ${e.errorCodeName}" }
             App.toast("Captions aren't available for this video")
             return
         }
@@ -408,7 +408,7 @@ object YtSession {
                 withContext(Dispatchers.Main) {
                     if (item?.videoId != id) return@withContext
                     if (more.isEmpty()) { error = "Couldn't play: ${e.errorCodeName}"; return@withContext }
-                    links += more; linkIndex++; start(links[linkIndex], emptyList(), at)
+                    links += more; linkIndex = links.size - more.size; start(links[linkIndex], emptyList(), at)
                 }
             }
             return

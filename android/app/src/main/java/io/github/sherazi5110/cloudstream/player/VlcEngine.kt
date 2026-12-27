@@ -103,15 +103,17 @@ class VlcEngine : PlaybackEngine {
     }
 
     // Track lists are read when a menu opens; while a source is opening they'd wait for it, so they're empty then.
-    override fun audioTracks() = if (opening) emptyList() else player.audioTracks?.map { TrackInfo(it.id, it.name) }.orEmpty()
-    override fun audioTrack() = if (opening) -1 else player.audioTrack
+    // Guarded: a menu or the end check can still ask after release, and libVLC throws then.
+    @Volatile private var released = false
+    override fun audioTracks() = if (opening || released) emptyList() else runCatching { player.audioTracks?.map { TrackInfo(it.id, it.name) } }.getOrNull().orEmpty()
+    override fun audioTrack() = if (opening || released) -1 else runCatching { player.audioTrack }.getOrDefault(-1)
     override fun setAudio(id: Int) = VlcThread.run { player.setAudioTrack(id) }
-    override fun subtitleTracks() = if (opening) emptyList() else player.spuTracks?.map { TrackInfo(it.id, it.name) }.orEmpty()
-    override fun subtitleTrack() = if (opening) -1 else player.spuTrack
+    override fun subtitleTracks() = if (opening || released) emptyList() else runCatching { player.spuTracks?.map { TrackInfo(it.id, it.name) } }.getOrNull().orEmpty()
+    override fun subtitleTrack() = if (opening || released) -1 else runCatching { player.spuTrack }.getOrDefault(-1)
     override fun setSubtitle(id: Int) = VlcThread.run { player.setSpuTrack(id) }
     override fun addSubtitle(uri: Uri) = VlcThread.run { player.addSlave(IMedia.Slave.Type.Subtitle, uri, true) }
 
-    override fun reallyEnded() = !opening && player.playerState == IMedia.State.Ended
+    override fun reallyEnded() = !opening && !released && runCatching { player.playerState == IMedia.State.Ended }.getOrDefault(false)
 
     override fun createView(context: Context): View = VLCVideoLayout(context)
 
@@ -137,6 +139,7 @@ class VlcEngine : PlaybackEngine {
     override fun detach(view: View) { if (view === layout) { layout = null; val p = player; VlcThread.run { if (layout == null) p.detachViews() } } }
 
     override fun release() {
+        released = true
         listener = null
         player.setEventListener(null)
         // Stopping waits for the network reads to end (seconds on a slow host): off the main thread, and the views

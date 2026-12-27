@@ -103,10 +103,15 @@ object ThemeState {
         mode = runCatching { ThemeMode.valueOf(prefs.getString("theme_mode", null) ?: "CINEMA") }.getOrDefault(ThemeMode.CINEMA)
         accentHex = prefs.getString("theme_accent", null)?.takeIf { it.matches(HEX) } ?: Accent.GOLD.hex
         accent2Hex = prefs.getString("theme_accent2", null)?.takeIf { it.matches(HEX) }
-        tint = prefs.getInt("theme_tint", 0).coerceIn(0, 2)
-        fromArtwork = prefs.getBoolean("theme_artwork", false)
-        blur = prefs.getBoolean("theme_blur", !io.github.sherazi5110.cloudstream.Images.lowMemoryDevice)
-        grain = prefs.getBoolean("theme_grain", true)
+        // Read by type with a fallback: a restored backup can hold these as another type (it closed the app at start).
+        fun other(k: String): Any? = runCatching { prefs.all?.get(k) }.getOrNull()
+        fun flag(k: String, def: Boolean) = runCatching { prefs.getBoolean(k, def) }.getOrElse {
+            when (val v = other(k)) { is String -> v.toBooleanStrictOrNull() ?: def; else -> def } }
+        tint = runCatching { prefs.getInt("theme_tint", 0) }.getOrElse {
+            (other("theme_tint") as? Number)?.toInt() ?: (other("theme_tint") as? String)?.toIntOrNull() ?: 0 }.coerceIn(0, 2)
+        fromArtwork = flag("theme_artwork", false)
+        blur = flag("theme_blur", !io.github.sherazi5110.cloudstream.Images.lowMemoryDevice)
+        grain = flag("theme_grain", true)
         motion = runCatching { Motion.valueOf(prefs.getString("theme_motion", null) ?: "NORMAL") }.getOrDefault(Motion.NORMAL)
         customThemes = runCatching { parseCustom(prefs.getString("theme_custom", null)) }.getOrDefault(emptyList())
         logoRainbow = prefs.getString("theme_logo", null) != "accent"

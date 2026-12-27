@@ -373,7 +373,7 @@ fun PlayerScreen(screen: Screen.Player) {
         if (c.askingEngine && c.current != null) {
             var remember by remember { mutableStateOf(false) }
             val kind = c.sourceKind()
-            SimpleDialog("Play with", { c.chooseEngine(io.github.sherazi5110.cloudstream.player.EngineKind.valueOf(Settings.engineFor(kind.key)), false) }) {
+            SimpleDialog("Play with", { c.chooseEngine(runCatching { io.github.sherazi5110.cloudstream.player.EngineKind.valueOf(Settings.engineFor(kind.key)) }.getOrDefault(io.github.sherazi5110.cloudstream.player.EngineKind.EXO), false) }) {
                 Text(c.current?.name.orEmpty() + " · " + kind.label, style = MaterialTheme.typography.bodySmall, color = Palette.muted)
                 io.github.sherazi5110.cloudstream.player.EngineKind.entries.forEach { k ->
                     val isDefault = Settings.engineFor(kind.key) == k.name
@@ -1014,8 +1014,9 @@ private fun LiveChannelList(list: List<io.github.sherazi5110.cloudstream.LiveTv.
         Column(trap.then(modifier).fillMaxHeight().width(420.dp).background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.88f), Color.Black.copy(alpha = 0.55f))))
             .padding(vertical = 16.dp)) {
             Text("Channels", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+            val keys = remember(list) { uniqueKeys(list) { it.key } }
             LazyColumn(state = state, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                items(list.size, key = { list[it].key }) { i ->
+                items(list.size, key = { keys[it] }) { i ->
                     val ch = list[i]
                     val cur = remember(ch) { io.github.sherazi5110.cloudstream.LiveTv.nowNext(ch, now).first }
                     Row(Modifier.fillMaxWidth().then(if (i == start) Modifier.focusRequester(first) else Modifier)

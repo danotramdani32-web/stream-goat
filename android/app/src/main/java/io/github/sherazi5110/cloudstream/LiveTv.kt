@@ -853,9 +853,14 @@ object LiveTv {
         val groups = runCatching { JSONArray(text("${s.url}/player_api.php?$auth&action=get_live_categories")) }.getOrDefault(JSONArray())
         val names = (0 until groups.length()).mapNotNull { groups.optJSONObject(it) }.associate { it.optString("category_id") to it.optString("category_name") }
         val streams = JSONArray(text("${s.url}/player_api.php?$auth&action=get_live_streams"))
+        // Unique keys: some panels leave stream_id out or repeat it, and a repeated key closed the channel list.
+        val used = HashSet<String>()
         return (0 until streams.length()).mapNotNull { streams.optJSONObject(it) }.map { o ->
             val id = o.optString("stream_id")
-            Channel("${s.id}:$id", s.id, o.optString("name"), o.optString("stream_icon").ifBlank { null },
+            val base = "${s.id}:$id"
+            var key = base; var n = 1
+            while (!used.add(key)) key = "$base#${++n}"
+            Channel(key, s.id, o.optString("name"), o.optString("stream_icon").ifBlank { null },
                 names[o.optString("category_id")], "${s.url}/live/${seg(s.user)}/${seg(s.pass)}/$id.$ext",
                 epgId = o.optString("epg_channel_id").ifBlank { null }, number = o.optInt("num"))
         }

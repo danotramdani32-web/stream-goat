@@ -123,7 +123,9 @@ private object YtTab {
         if (homeChips.isNotEmpty()) return
         homeChips += topics.map { it to YtPage.Topic(it) }
         if (!Yt.signedIn) return
-        scope.launch {
+        // On the main thread: the chip rows read this list while drawing, and a change from a background thread
+        // closed the app (as Shelves did in 14.0.4). The history request moves itself off it.
+        scope.launch(Dispatchers.Main) {
             val channels = runCatching { Yt.history().items }.getOrDefault(emptyList())
                 .filter { it.channelId != null }.groupBy { it.channelId }.entries.sortedByDescending { it.value.size }.take(8)
                 .map { (id, v) ->
@@ -142,7 +144,9 @@ private object YtTab {
     fun load(scope: CoroutineScope, p: YtPage, f: YtFeed) {
         if (f.loading || f.done || needsSignIn(p)) return
         f.loading = true; f.error = null
-        scope.launch {
+        // Main thread: the pages' lists change only there (from a background thread they closed the app mid-scroll);
+        // the requests themselves run on IO.
+        scope.launch(Dispatchers.Main) {
             runCatching {
                 if (f.last != null || f.pending.isNotEmpty()) {
                     // Every shelf with more pages continues in turn (only the last one did, so Home ended early),
@@ -333,7 +337,7 @@ private fun TopRow(chips: Boolean, onSignIn: () -> Unit) {
                 DropdownMenuItem(text = { Text("Your playlists (Watch later, Liked videos)") }, onClick = { menu = false; YtTab.section("Playlists") })
                 DropdownMenuItem(text = { Text("Sign out") }, onClick = {
                     menu = false
-                    App.scope.launch { Yt.signOut(); YtTab.reloadAll(); YtTab.section("Home") }
+                    App.scope.launch(Dispatchers.Main) { Yt.signOut(); YtTab.reloadAll(); YtTab.section("Home") }
                 })
             }
         }
