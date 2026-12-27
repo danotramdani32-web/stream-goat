@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,10 +16,27 @@ import org.json.JSONObject
  */
 object Sports {
     /** One feed of ESPN's scoreboard; [group] is the sport it's listed under in the tab. */
-    private data class Feed(val group: String, val sport: String, val league: String? = null)
+    private data class Feed(val group: String, val sport: String, val league: String? = null, val name: String? = null)
+
+    /** A league you can find and follow in the tab (its matches come when it has some). */
+    data class League(val id: String, val name: String, val group: String)
+
+    /** Football leagues and cups asked for one by one (ESPN's all-football feed lists only a few big ones). */
+    private val football = listOf(
+        "eng.1" to "Premier League", "eng.2" to "Championship", "eng.fa" to "FA Cup", "eng.league_cup" to "Carabao Cup",
+        "esp.1" to "LaLiga", "esp.copa_del_rey" to "Copa del Rey", "ger.1" to "Bundesliga", "ita.1" to "Serie A", "fra.1" to "Ligue 1",
+        "ned.1" to "Eredivisie", "por.1" to "Primeira Liga", "sco.1" to "Scottish Premiership", "bel.1" to "Belgian Pro League",
+        "tur.1" to "Süper Lig", "ksa.1" to "Saudi Pro League", "usa.1" to "MLS", "mex.1" to "Liga MX", "bra.1" to "Brasileirão",
+        "arg.1" to "Argentine Liga Profesional", "jpn.1" to "J1 League", "aus.1" to "A-League", "ind.1" to "Indian Super League",
+        "uefa.champions" to "Champions League", "uefa.europa" to "Europa League", "uefa.europa.conf" to "Conference League",
+        "uefa.nations" to "Nations League", "conmebol.libertadores" to "Copa Libertadores", "fifa.world" to "FIFA World Cup",
+        "fifa.cwc" to "FIFA Club World Cup", "afc.champions" to "AFC Champions League", "caf.nations" to "Africa Cup of Nations",
+        "uefa.euro" to "UEFA Euro", "eng.w.1" to "Women's Super League", "uefa.wchampions" to "Women's Champions League",
+    )
 
     private val feeds = listOf(
         Feed("Football", "soccer"),
+    ) + football.map { (id, name) -> Feed("Football", "soccer", id, name) } + listOf(
         Feed("Cricket", "cricket"),
         Feed("Basketball", "basketball", "nba"),
         Feed("American football", "football", "nfl"),
@@ -29,7 +47,16 @@ object Sports {
         Feed("Baseball", "baseball"),
         Feed("F1", "racing", "f1"),
         Feed("Golf", "golf", "pga"),
+        Feed("Basketball", "basketball", "wnba", "WNBA"),
+        Feed("Basketball", "basketball", "mens-college-basketball", "NCAA Men's Basketball"),
+        Feed("Ice hockey", "hockey", "nhl", "NHL"),
+        Feed("Baseball", "baseball", "mlb", "MLB"),
     )
+
+    private val knownNames by lazy { feeds.filter { it.name != null && it.league != null }.associate { it.league!! to it.name!! } }
+
+    /** Every league the tab knows by name, for search (the ones with matches today are added as they load). */
+    val knownLeagues: List<League> = feeds.mapNotNull { f -> f.league?.let { id -> League(id, f.name ?: mapOf("nba" to "NBA", "nfl" to "NFL", "college-football" to "College Football", "f1" to "Formula 1", "pga" to "PGA Tour")[id] ?: id.uppercase(), f.group) } }.distinctBy { it.id }
 
     /** The sports the tab can filter by, in order. */
     val groups: List<String> = feeds.map { it.group }.distinct()
@@ -72,6 +99,8 @@ object Sports {
         val sportPath: String? = null,
         /** The TV channel showing it, when the scores feed says. */
         val broadcast: String? = null,
+        /** ESPN's id for the league ("eng.1"), the key a followed league is kept by. */
+        val leagueId: String? = null,
     ) {
         val live get() = state == "in"
         val upcoming get() = state == "pre"
@@ -83,8 +112,12 @@ object Sports {
     /** Every sport's matches (live, coming up and today's results), all feeds at once. */
     suspend fun matches(): List<Match> = withContext(Dispatchers.IO) {
         coroutineScope {
-            feeds.map { f -> async { runCatching { fetch(f) }.getOrDefault(emptyList()) } }.awaitAll().flatten()
+            // A few at a time: there are some fifty feeds now.
+            val gate = kotlinx.coroutines.sync.Semaphore(8)
+            feeds.map { f -> async { gate.withPermit { runCatching { fetch(f) }.getOrDefault(emptyList()) } } }.awaitAll().flatten()
                 .distinctBy { it.id }
+                // One name per league, whichever feed brought the match.
+                .map { m -> knownNames[m.leagueId]?.let { n -> if (n != m.league) m.copy(league = n) else m } ?: m }
         }
     }
 
@@ -98,9 +131,10 @@ object Sports {
             val leagues = sports.getJSONObject(i).optJSONArray("leagues") ?: continue
             for (j in 0 until leagues.length()) {
                 val league = leagues.getJSONObject(j)
-                val leagueName = league.optString("shortName").ifBlank { league.optString("name") }.ifBlank { league.optString("abbreviation") }
+                val leagueName = f.name ?: league.optString("shortName").ifBlank { league.optString("name") }.ifBlank { league.optString("abbreviation") }
+                val leagueId = league.optString("slug").ifBlank { f.league ?: league.optString("abbreviation") }.ifBlank { leagueName }
                 val events = league.optJSONArray("events") ?: continue
-                for (k in 0 until events.length()) runCatching { out += match(events.getJSONObject(k), f.group, leagueName, f.sport) }
+                for (k in 0 until events.length()) runCatching { out += match(events.getJSONObject(k), f.group, leagueName, f.sport).copy(leagueId = leagueId) }
             }
         }
         return out

@@ -161,6 +161,26 @@ object Settings {
     var musicHighQuality: Boolean
         get() = string("music_hq", "true").toBoolean()
         set(v) = put("music_hq", v)
+    /** Music: when the queue ends, songs like the last one carry on (a radio mix). */
+    var musicAutoplay: Boolean
+        get() = string("music_autoplay", "true").toBoolean()
+        set(v) = put("music_autoplay", v)
+    /** Music: seconds each song fades in and out (0: straight from one to the next). */
+    var musicFade: Int
+        get() = string("music_fade", "0").toIntOrNull() ?: 0
+        set(v) = put("music_fade", v)
+    /** Music: playback speed (1 = normal). */
+    var musicSpeed: Float
+        get() = string("music_speed", "1").toFloatOrNull() ?: 1f
+        set(v) = put("music_speed", v)
+    /** Music: libVLC equalizer preset (-1: off). */
+    var musicEq: Int
+        get() = string("music_eq", "-1").toIntOrNull() ?: -1
+        set(v) = put("music_eq", v)
+    /** Music: volume in percent, above 100 louder (libVLC goes up to 200). */
+    var musicBoost: Int
+        get() = string("music_boost", "100").toIntOrNull() ?: 100
+        set(v) = put("music_boost", v)
 
     /** Subtitles in your languages from OpenSubtitles when the source has none (auto-load). */
     var subtitleOnline: Boolean

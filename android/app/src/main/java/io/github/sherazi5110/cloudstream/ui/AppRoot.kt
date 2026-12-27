@@ -132,11 +132,13 @@ fun AppRoot() {
             }
             if (wide) Box(Modifier.fillMaxSize()) {
                 // The top bar floats over the page; pages other than Home start below it (Home's artwork runs under it).
-                val underBar = top == null && Nav.tab == Tab.HOME
+                // The music player covers the whole screen, the top bar too.
+                val musicPlayer = top == null && Nav.tab == Tab.MUSIC && MusicUi.playerOpen && io.github.sherazi5110.cloudstream.Music.current != null
+                val underBar = top == null && Nav.tab == Tab.HOME || musicPlayer
                 Box(Modifier.fillMaxSize().hazeSource(haze, zIndex = 1f).then(if (top == null && !underBar) Modifier.statusBarsPadding().padding(top = TopNavHeight) else Modifier)) {
                     Content(top, saved)
                 }
-                if (top == null) {
+                if (top == null && !musicPlayer) {
                     TopNav(Modifier.align(Alignment.TopCenter))
                     MiniPlayer(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).widthIn(max = 720.dp))
                 }
@@ -144,13 +146,15 @@ fun AppRoot() {
                 YtMiniPlayer(Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 20.dp))
             } else Column(Modifier.fillMaxSize()) {
                 // Phone: Live TV, Sports, Music and YouTube open with the section chips (Home draws its own, in its list).
-                val chips = top == null && Nav.tab in sectionTabs() && Nav.tab != Tab.HOME
+                val musicPlayer = top == null && Nav.tab == Tab.MUSIC && MusicUi.playerOpen && io.github.sherazi5110.cloudstream.Music.current != null
+                val chips = top == null && Nav.tab in sectionTabs() && Nav.tab != Tab.HOME && !musicPlayer
                 Column(Modifier.weight(1f)) {
                     if (chips) SectionChips(Modifier.statusBarsPadding())
                     Box(Modifier.weight(1f).hazeSource(haze, zIndex = 1f)) { Content(top, saved) }
                 }
                 YtMiniPlayer(Modifier.padding(top = 6.dp))
-                if (top == null) { MiniPlayer(Modifier.padding(top = 6.dp)); FloatingBar() }
+                // The music player covers the whole screen (the bottom bar too).
+                if (top == null && !musicPlayer) { MiniPlayer(Modifier.padding(top = 6.dp)); FloatingBar() }
             }
             ProfileOverlays()
             UpdateDialog()
