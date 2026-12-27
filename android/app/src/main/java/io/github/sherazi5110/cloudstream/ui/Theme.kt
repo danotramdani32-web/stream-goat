@@ -5,6 +5,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.getValue
@@ -167,7 +168,8 @@ object Palette {
     private val mode get() = ThemeState.mode
     /** How much of the accent mixes into the background (Settings → Appearance → Background tint). */
     private val tintAmount: Float get() = when (ThemeState.tint) { 1 -> 0.06f; 2 -> 0.14f; else -> 0f }
-    private fun tinted(c: Color): Color = if (tintAmount == 0f || mode == ThemeMode.GLASS) c
+    // AMOLED stays pure black: no accent tint in the background.
+    private fun tinted(c: Color): Color = if (tintAmount == 0f || mode == ThemeMode.GLASS || mode == ThemeMode.AMOLED) c
         else androidx.compose.ui.graphics.lerp(c, colorOf(ThemeState.accentHex), tintAmount)
 
     val background: Color get() = tinted(when (mode) {
@@ -199,6 +201,8 @@ object Palette {
         ThemeMode.GLASS -> Color.White.copy(alpha = 0.13f)
     })
     val isGlass: Boolean get() = mode == ThemeMode.GLASS
+    /** AMOLED black: pages stay pure black, with no coloured glow behind them. */
+    val isAmoled: Boolean get() = mode == ThemeMode.AMOLED
     /** Bars, sheets and dialogs over pictures: see-through glass when blur is on, else solid. */
     val bar: Color get() = surface.copy(alpha = if (ThemeState.blur) 0.72f else 0.96f)
     /**
@@ -315,6 +319,13 @@ fun CloudStreamTheme(content: @Composable () -> Unit) {
 
 @Composable
 private fun ThemedContent(content: @Composable () -> Unit) {
+    // The window behind the app (seen while pages change, behind the keyboard and the system bars) takes the
+    // theme's background too: it was always dark grey, so AMOLED wasn't black everywhere.
+    val view = androidx.compose.ui.platform.LocalView.current
+    val bg = Palette.background
+    if (!view.isInEditMode) androidx.compose.runtime.SideEffect {
+        (view.context as? android.app.Activity)?.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bg.copy(alpha = 1f).toArgb()))
+    }
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Palette.accent,

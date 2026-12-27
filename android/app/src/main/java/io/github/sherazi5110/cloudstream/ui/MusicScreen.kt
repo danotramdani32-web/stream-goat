@@ -1,5 +1,6 @@
 package io.github.sherazi5110.cloudstream.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.ui.draw.drawBehind
@@ -242,7 +243,8 @@ fun MusicScreen() {
     // with Up next and recommended songs under it; the pages (Home, Explore, Library, search) are on the left.
     val docked = dock && Music.current != null
     Box(Modifier.fillMaxSize().then(if (Palette.isGlass) Modifier
-        else Modifier.background(Brush.verticalGradient(listOf(Palette.accent.copy(alpha = 0.18f), Color.Black, Color.Black))))) {
+        else if (Palette.isAmoled) Modifier.background(Color.Black)
+        else Modifier.background(Brush.verticalGradient(listOf(Palette.accent.copy(alpha = 0.18f), Palette.background, Palette.background))))) {
       Row(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).fillMaxHeight().statusBarsPadding()) {
             val mood = MusicUi.mood
@@ -533,6 +535,43 @@ private fun Vinyl(art: String?, modifier: Modifier) {
         NetImage(art, Modifier.fillMaxHeight().aspectRatio(1f).shadow(18.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)))
     }
 }
+
+/**
+ * The full player's cover as a vinyl record: the cover is the record's label, with grooves and a shine around it.
+ * It turns while the song plays (one turn every 8 s) and stops where it is when paused.
+ */
+@Composable
+private fun SpinningRecord(art: String?, modifier: Modifier) {
+    val angle = remember { androidx.compose.animation.core.Animatable(0f) }
+    val playing = Music.playing && !LocalInspectionModeSafe()
+    LaunchedEffect(playing) {
+        if (!playing) return@LaunchedEffect
+        while (true) {
+            val from = angle.value % 360f
+            angle.snapTo(from)
+            angle.animateTo(from + 360f, androidx.compose.animation.core.tween(8000, easing = androidx.compose.animation.core.LinearEasing))
+        }
+    }
+    Box(modifier.aspectRatio(1f).shadow(22.dp, CircleShape).clip(CircleShape)
+        .graphicsLayer { rotationZ = angle.value }
+        .drawBehind {
+            val r = size.minDimension / 2
+            drawCircle(Color(0xFF0A0A0D))
+            // Grooves.
+            for (k in 0..14) drawCircle(Color.White.copy(alpha = if (k % 3 == 0) 0.07f else 0.035f), radius = r * (0.6f + k * 0.026f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(1.2f))
+            // The light catching the record (turns with it).
+            drawCircle(Brush.sweepGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.10f), Color.Transparent, Color.Transparent,
+                Color.White.copy(alpha = 0.08f), Color.Transparent)), radius = r)
+        }, contentAlignment = Alignment.Center) {
+        NetImage(art, Modifier.fillMaxSize(0.56f).clip(CircleShape).border(3.dp, Color(0xFF0A0A0D), CircleShape))
+        // The spindle hole.
+        Box(Modifier.size(14.dp).background(Color(0xFF0A0A0D), CircleShape).border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape))
+    }
+}
+
+@Composable
+private fun LocalInspectionModeSafe(): Boolean = androidx.compose.ui.platform.LocalInspectionMode.current
 
 @Composable
 private fun ExplorePage(openMood: (String) -> Unit) {
@@ -904,7 +943,7 @@ private fun NewPlaylistDialog() {
 private fun FullPlayer() {
     val t = Music.current ?: return
     Box(Modifier.fillMaxSize().background(Palette.background)
-        .background(Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(Palette.background, Palette.accent, 0.30f), Palette.background, Color.Black)))
+        .then(if (Palette.isAmoled) Modifier else Modifier.background(Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(Palette.background, Palette.accent, 0.30f), Palette.background, Palette.background))))
         .pointerInput(Unit) { detectTapGestures { } }.statusBarsPadding()) {
         Column(Modifier.fillMaxSize().padding(horizontal = if (isWide) 40.dp else 16.dp).padding(top = 12.dp, bottom = 12.dp + LocalBottomInset.current)) {
             PlayerTopBar(t)
@@ -936,7 +975,7 @@ private fun PlayerTopBar(t: Music.Track) {
 private fun WidePlayer(t: Music.Track, modifier: Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(0.42f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-            Vinyl(t.thumbnail, Modifier.fillMaxWidth(0.85f).padding(end = 24.dp))
+            SpinningRecord(t.thumbnail, Modifier.fillMaxWidth(0.82f).padding(end = 24.dp))
         }
         Column(Modifier.weight(0.58f).fillMaxHeight().padding(start = 16.dp, top = 8.dp)) {
             PlayerInfo(t, centered = false)
@@ -948,8 +987,7 @@ private fun WidePlayer(t: Music.Track, modifier: Modifier) {
 @Composable
 private fun PhonePlayer(t: Music.Track, modifier: Modifier) {
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-        NetImage(t.thumbnail, Modifier.padding(vertical = 12.dp).fillMaxWidth(0.82f).widthIn(max = 360.dp).aspectRatio(1f)
-            .shadow(18.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)))
+        SpinningRecord(t.thumbnail, Modifier.padding(vertical = 12.dp).fillMaxWidth(0.82f).widthIn(max = 360.dp))
         PlayerInfo(t, centered = true)
         PlayerTabs(t, Modifier.fillMaxWidth().height(340.dp))
     }

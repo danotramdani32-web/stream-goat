@@ -42,7 +42,7 @@ abstract class RedesignShots(device: DeviceConfig, private val tv: Boolean) {
         App::class.java.getDeclaredField("context").apply { isAccessible = true }.set(App, paparazzi.context)
         ThemeState.load()
         // The look in the screenshots you sent: glass, rose accent.
-        look("mode", io.github.sherazi5110.cloudstream.ui.ThemeMode.GLASS)
+        look("mode", if (System.getenv("AMOLED") != null) io.github.sherazi5110.cloudstream.ui.ThemeMode.AMOLED else io.github.sherazi5110.cloudstream.ui.ThemeMode.GLASS)
         look("accentHex", "#F43F5E")
         Nav.stack.clear()
         io.github.sherazi5110.cloudstream.ui.tvForTests = tv
