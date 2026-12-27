@@ -85,7 +85,8 @@ private class YtFeed {
     /** Shelves with more pages, continued in turn. */
     val pending = ArrayDeque<Yt.Row>()
     /** YouTube's own shelves with a title (Live now, Top music videos…), shown as rows on TVs and tablets. */
-    val shelves = mutableStateListOf<Yt.Row>()
+    // Replaced whole (never changed in place): the screen can be drawing it while a page loads (crash on 14.0.4).
+    var shelves by mutableStateOf<List<Yt.Row>>(emptyList())
     var loading by mutableStateOf(false)
     var done by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
@@ -186,8 +187,7 @@ private object YtTab {
     private suspend fun rows(f: YtFeed, flow: kotlinx.coroutines.flow.Flow<List<Yt.Row>>) {
         flow.collect { rows ->
             val kept = rows.filter(::keep); kept.forEach { add(f, it.items) }
-            f.shelves.clear()
-            f.shelves.addAll(kept.filter { r -> r.title.isNotBlank() && r.items.count { !it.shorts } >= 3 }
+            f.shelves = (kept.filter { r -> r.title.isNotBlank() && r.items.count { !it.shorts } >= 3 }
                 .map { r -> r.copy(items = r.items.filter { !it.shorts }) })
             // Every shelf that has more pages, not only the last one.
             f.pending.clear(); f.pending.addAll(kept.filter { it.raw?.nextPageKey != null })
@@ -386,8 +386,10 @@ private fun Feed(page: YtPage, scope: CoroutineScope, wide: Boolean) {
 @Composable
 private fun Shelves(page: YtPage, feed: YtFeed) {
     val scope = rememberCoroutineScope()
-    val inShelves = remember(feed.shelves.toList()) { feed.shelves.flatMap { r -> r.items.mapNotNull { it.videoId ?: it.playlistId ?: it.channelId } }.toHashSet() }
-    val rest = feed.items.filter { (it.videoId ?: it.playlistId ?: it.channelId) !in inShelves }
+    // Copies: the lists can change while the page draws.
+    val shelves = feed.shelves
+    val inShelves = remember(shelves) { shelves.flatMap { r -> r.items.mapNotNull { it.videoId ?: it.playlistId ?: it.channelId } }.toHashSet() }
+    val rest = feed.items.toList().filter { (it.videoId ?: it.playlistId ?: it.channelId) !in inShelves }
     val state = androidx.compose.foundation.lazy.rememberLazyListState()
     val nearEnd by remember { derivedStateOf { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= state.layoutInfo.totalItemsCount - 3 } }
     LaunchedEffect(nearEnd, feed.items.size) { if (nearEnd) YtTab.load(App.scope, page, feed) }
@@ -395,7 +397,7 @@ private fun Shelves(page: YtPage, feed: YtFeed) {
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val cols = (maxWidth / (cardWidth + 14.dp)).toInt().coerceAtLeast(1)
         androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 24.dp + LocalBottomInset.current)) {
-            feed.shelves.forEachIndexed { i, shelf ->
+            shelves.forEachIndexed { i, shelf ->
                 item(key = "shelf$i|${shelf.title}") {
                     Column {
                         Text(shelf.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1,
@@ -532,7 +534,7 @@ internal fun YtOpenChannel(item: Yt.Item) { YtTab.go(YtPage.Channel(item)) }
 /** Screenshot tests: YouTube's Home with these rows, without the internet. */
 internal fun ytHomeForTests(rows: List<Yt.Row>) {
     val f = YtFeed()
-    rows.forEach { r -> f.items += r.items; if (r.title.isNotBlank()) f.shelves += r }
+    rows.forEach { r -> f.items += r.items; if (r.title.isNotBlank()) f.shelves = f.shelves + r }
     f.done = true
     YtTab.stack.clear(); YtTab.stack += YtPage.Section("Home")
     YtTab.feeds.clear(); YtTab.feeds[YtPage.Section("Home")] = f
