@@ -315,6 +315,9 @@ object Engine {
     /** Whether an episode's sources are already known (cached or being found), so playing it starts sooner. */
     fun cached(api: MainAPI, data: String): Boolean = sessions[key(api, data)]?.let { it.complete } == true
 
+    /** How long ago an episode's cached sources were found (ms), or null when none are cached. */
+    fun cachedAgeMs(api: MainAPI, data: String): Long? = sessions[key(api, data)]?.takeIf { it.complete }?.let { System.currentTimeMillis() - it.started }
+
     /** Forgets an episode's cached sources (they all failed: probably expired), so the next search asks again. */
     fun forget(api: MainAPI, data: String) {
         synchronized(sessions) { sessions.remove(key(api, data)) }

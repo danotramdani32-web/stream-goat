@@ -219,7 +219,15 @@ class PlayerController(
                 message?.let { android.util.Log.w("player", "${engine.kind.label}: $it") }
                 // Refused (403/401/410): the address has expired (they last minutes, and found sources
                 // are kept up to 20), so ask the extension for a fresh one at once instead of trying other players.
-                if (message != null && Regex("HTTP (401|403|410)").containsMatchIn(message) && refreshSources()) return
+                val refused = message != null && Regex("HTTP (401|403|410)").containsMatchIn(message)
+                // A stream that played for a while and then stopped, with sources over 3 minutes old: its address most
+                // likely ran out (NetMirror's last minutes), and so did the others found with it. Fresh ones, from here.
+                val old = android.os.SystemClock.elapsedRealtime() - sourcesAt > 3 * 60_000
+                val ranOut = started && lastGoodTime > 60_000 && old
+                // Sources kept from an earlier search that fail before playing: the rest are as old, so ask again now
+                // instead of trying each expired one in turn ("fails to load after a few minutes").
+                val staleCache = !started && fromCache && old
+                if ((refused || ranOut || staleCache) && refreshSources()) return
                 failover()
             }
             override fun onVideoSize(width: Int, height: Int) {
@@ -284,10 +292,14 @@ class PlayerController(
 
     /** These sources came from the 20-minute cache (or the search started on the title page). */
     private var fromCache = false
-    private var refreshed = false
+    /** When the extension was last asked again for fresh sources (0: not yet). */
+    private var refreshedAt = 0L
+    /** When these sources were found (cached ones count as old: they may be 20 minutes old). */
+    private var sourcesAt = 0L
 
     private suspend fun findSources() {
         fromCache = Engine.cached(api, playable.data)
+        sourcesAt = android.os.SystemClock.elapsedRealtime() - (if (fromCache) Engine.cachedAgeMs(api, playable.data) ?: 0L else 0L)
         Engine.links(api, playable.data).collect { event ->
             when (event) {
                 is LinkEvent.Link -> {
@@ -769,10 +781,14 @@ class PlayerController(
     /** Skips to the next source not tried yet ("Next source" on the loading screen). */
     fun nextSource() = failover()
 
-    /** Forgets the found sources and asks the extension again (once per episode). False when that was done already. */
+    /**
+     * Forgets the found sources and asks the extension again; playing goes on from where it was. At most every 3
+     * minutes (a long film can outlive several addresses), so a source that's simply broken can't make it loop.
+     */
     private fun refreshSources(): Boolean {
-        if (refreshed || api is io.github.sherazi5110.cloudstream.LiveApi) return false
-        refreshed = true
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (api is io.github.sherazi5110.cloudstream.LiveApi || refreshedAt != 0L && now - refreshedAt < 3 * 60_000) return false
+        refreshedAt = now
         Engine.forget(api, playable.data)
         links.clear(); tried.clear(); enginesTried.clear(); current = null
         searching = true; error = null
