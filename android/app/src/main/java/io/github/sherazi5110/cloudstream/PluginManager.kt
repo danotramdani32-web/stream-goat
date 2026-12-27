@@ -42,7 +42,6 @@ class LoadedPlugin(
     val loader: ClassLoader,
 ) {
     val providers: List<MainAPI> get() = Engine.loadedExtensions().filter { it.sourcePlugin == instance.filename }
-    val extractorCount: Int get() = extractorApis.count { it.sourcePlugin == instance.filename }
 }
 
 data class LoadProgress(val done: Int, val total: Int) {

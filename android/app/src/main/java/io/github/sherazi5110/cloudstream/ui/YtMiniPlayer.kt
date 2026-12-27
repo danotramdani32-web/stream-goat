@@ -42,8 +42,8 @@ fun YtTopPill(modifier: Modifier = Modifier) {
 }
 
 /**
- * The YouTube video carrying on away from its watch page: on phones a bar above the tabs (the video, its title,
- * play/pause, close); on tablets a floating video in the corner with the same buttons. None on TVs. Hidden on the watch page itself and in the main player.
+ * Phones: the YouTube video carrying on away from its watch page, in a bar above the tabs (the video, its title,
+ * play/pause, close). Tablets and TVs have [YtTopPill]. Hidden on the watch page itself and in the main player.
  */
 @Composable
 fun YtMiniPlayer(modifier: Modifier = Modifier) {
@@ -67,22 +67,7 @@ fun YtMiniPlayer(modifier: Modifier = Modifier) {
         IconAction(if (YtSession.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (YtSession.playing) "Pause" else "Play") { YtSession.toggle() }
         IconAction(Icons.Filled.Close, "Close") { YtSession.close() }
     }
-    val shape = RoundedCornerShape(16.dp)
-    if (isWide || isTv) {
-        // Tablets and TVs: a floating video in the corner.
-        Column(modifier.width(if (isTv) 360.dp else 320.dp).background(Palette.pane(0.92f), shape)
-            .border(1.dp, Color.White.copy(alpha = 0.14f), shape).padding(8.dp)) {
-            video(Modifier.fillMaxWidth().aspectRatio(16f / 9f).card(RoundedCornerShape(10.dp), focusScale = 1.03f) { open() })
-            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                    Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(by, style = MaterialTheme.typography.labelSmall, color = Palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                buttons()
-            }
-            ProgressLine(if (YtSession.duration > 0) YtSession.position.toFloat() / YtSession.duration else 0f, Modifier.padding(top = 4.dp))
-        }
-    } else {
+    run {
         // Phones: a bar above the tabs.
         Column(modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(12.dp)).background(Palette.surface)) {
             Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {

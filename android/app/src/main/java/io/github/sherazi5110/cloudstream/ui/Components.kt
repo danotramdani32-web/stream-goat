@@ -193,17 +193,6 @@ internal val LowerScroll = object : androidx.compose.foundation.gestures.BringIn
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-internal val CenterScroll = object : androidx.compose.foundation.gestures.BringIntoViewSpec {
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = when {
-        size >= containerSize -> offset
-        // Already comfortably in view (the banner's Play button, a row in the middle): stay put. Centering it
-        // pushed the banner's top under the top bar.
-        offset >= containerSize * 0.15f && offset + size <= containerSize * 0.88f -> 0f
-        else -> offset + size / 2f - containerSize / 2f
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TvRowScroll(
     /** The row's first card: where the remote lands when it comes into the row for the first time. */
@@ -594,18 +583,6 @@ fun RoundButton(icon: ImageVector, label: String, modifier: Modifier = Modifier,
                 else Modifier.barGlass(CircleShape, elevation = 8)),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = if (selected) Palette.onAccent else Palette.text, modifier = Modifier.size(size * 0.46f)) }
-}
-
-/** A round icon with a caption under it (My list · Watched · Trailer · Sources). */
-@Composable
-fun CircleAction(icon: ImageVector, label: String, modifier: Modifier = Modifier, tint: Color = Color.White, onClick: () -> Unit) {
-    Column(modifier.width(76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            Modifier.size(44.dp).card(shape = CircleShape, onClick = onClick).background(Palette.surfaceHigh, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, label, tint = tint, modifier = Modifier.size(22.dp)) }
-        Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp), maxLines = 1)
-    }
 }
 
 @Composable

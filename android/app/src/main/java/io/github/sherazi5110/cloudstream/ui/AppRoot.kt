@@ -143,10 +143,7 @@ fun AppRoot() {
                 }
                 if (top == null && !musicPlayer) {
                     TopNav(Modifier.align(Alignment.TopCenter))
-                    MiniPlayer(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).widthIn(max = 720.dp))
                 }
-                // The YouTube video away from its page: floating in the corner.
-                YtMiniPlayer(Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 20.dp))
             } else Column(Modifier.fillMaxSize()) {
                 // Phone: Live TV, Sports, Music and YouTube open with the section chips (Home draws its own, in its list).
                 val musicPlayer = top == null && (Nav.tab == Tab.MUSIC && MusicUi.playerOpen && io.github.sherazi5110.cloudstream.Music.current != null ||

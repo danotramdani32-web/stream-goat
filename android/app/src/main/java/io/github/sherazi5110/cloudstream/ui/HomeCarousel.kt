@@ -86,9 +86,6 @@ class CarouselState {
     var holding by mutableStateOf(false)
 }
 
-@Composable
-fun rememberCarouselState() = remember { CarouselState() }
-
 /** How many titles the ring holds: 10, or 5 on low-memory devices (most older TV boxes). */
 fun carouselTitles(featured: List<SearchResponse>): List<SearchResponse> =
     featured.take(if (io.github.sherazi5110.cloudstream.Memory.saver) 5 else 10)

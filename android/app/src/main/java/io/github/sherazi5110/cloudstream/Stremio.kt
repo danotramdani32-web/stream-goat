@@ -319,9 +319,6 @@ class StremioApi(private val addon: StremioAddons.Addon) : MainAPI() {
         }
     }
 
-    /** Discover: this add-on's catalogs that filter by genre ("Popular · Movies"…). */
-    val genreCatalogs: List<StremioAddons.Catalog> get() = catalogs.filter { it.genres.isNotEmpty() }
-
     /** One page of [catalog] in [genre] (all genres when null). */
     suspend fun discover(catalog: StremioAddons.Catalog, genre: String?, page: Int = 1): List<SearchResponse> {
         // A catalog that must have one (Cinemeta's New: by year): its first option for "All".

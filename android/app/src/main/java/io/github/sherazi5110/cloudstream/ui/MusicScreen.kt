@@ -145,7 +145,6 @@ object MusicUi {
     /** The account version Music's shelves were loaded for. */
     var loadedFor = -1
     /** The player panel shows Up next or the lyrics. */
-    var dockLyrics by mutableStateOf(false)
     /** The full player's tab under the controls: "lyrics", "next" or "info". */
     var playerTab by mutableStateOf("lyrics")
     /** The full player shows only the lyrics, big (TVs and tablets: like a karaoke screen). */
@@ -179,13 +178,6 @@ object MusicUi {
 }
 
 private val PageSide @Composable get() = if (isWide) 40.dp else 16.dp
-
-/**
- * The player docked beside the pages: TVs and tablets. A phone on its side is wide too, but too short for it (it was
- * cut off): it gets the mini player and the full-screen player instead.
- */
-private val dockedPlayer: Boolean
-    @Composable get() = false
 
 @Composable
 fun MusicScreen() {
@@ -225,10 +217,8 @@ fun MusicScreen() {
         }
     }
 
-    // The full-screen player isn't there beside a docked player or with nothing loaded: it stayed marked open, so
-    // the first Back did nothing (and it popped up again later).
-    val dock = dockedPlayer
-    LaunchedEffect(dock, Music.current == null) { if (dock || Music.current == null) MusicUi.playerOpen = false }
+    // Nothing loaded: the full-screen player closes (it stayed marked open, so the first Back did nothing).
+    LaunchedEffect(Music.current == null) { if (Music.current == null) MusicUi.playerOpen = false }
     BackHandler(MusicUi.playerOpen || MusicUi.searching || MusicUi.mood != null || MusicUi.openList != null) {
         when {
             MusicUi.playerOpen && MusicUi.lyricsFull -> MusicUi.lyricsFull = false
@@ -239,9 +229,6 @@ fun MusicScreen() {
         }
     }
 
-    // Tablet and TV: the player sits on the right of the section while a song plays (no pop-up, no mini player),
-    // with Up next and recommended songs under it; the pages (Home, Explore, Library, search) are on the left.
-    val docked = dock && Music.current != null
     Box(Modifier.fillMaxSize().then(if (Palette.isGlass) Modifier
         else if (Palette.isAmoled) Modifier.background(Color.Black)
         else Modifier.background(Brush.verticalGradient(listOf(Palette.accent.copy(alpha = 0.18f), Palette.background, Palette.background))))) {
@@ -281,7 +268,9 @@ fun MusicScreen() {
             }
         }
       }
-        if (!dock && MusicUi.playerOpen && Music.current != null) FullPlayer()
+        // Over the page as a focus overlay: the remote can't wander onto the page's cards under it, and closing it
+        // puts the selection back on the button that opened it.
+        if (MusicUi.playerOpen && Music.current != null) FocusOverlay("music player") { trap -> FullPlayer(trap) }
         MusicUi.menuFor?.let { SongMenu(it) }
     }
     MusicUi.saveFor?.let { SaveToPlaylist(it) }
@@ -823,10 +812,9 @@ private fun SongRow(t: Music.Track, list: List<Music.Track>, modifier: Modifier 
         }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val dl = MusicLibrary.downloading[t.url]
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (MusicLibrary.isDownloaded(t)) Icon(Icons.Filled.DownloadDone, "Downloaded", tint = Palette.muted, modifier = Modifier.padding(end = 4.dp).size(14.dp))
-                Text(listOfNotNull(t.artist.ifBlank { null }, dl?.let { "Downloading $it%" }, t.seconds.takeIf { it > 0 }?.let { clock(it * 1000) })
+                Text(listOfNotNull(t.artist.ifBlank { null }, t.seconds.takeIf { it > 0 }?.let { clock(it * 1000) })
                     .joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -940,9 +928,9 @@ private fun NewPlaylistDialog() {
  * one under the other. The corner button shows the lyrics alone, big.
  */
 @Composable
-private fun FullPlayer() {
+private fun FullPlayer(modifier: Modifier = Modifier) {
     val t = Music.current ?: return
-    Box(Modifier.fillMaxSize().background(Palette.background)
+    Box(modifier.fillMaxSize().background(Palette.background)
         .then(if (Palette.isAmoled) Modifier else Modifier.background(Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(Palette.background, Palette.accent, 0.30f), Palette.background, Palette.background))))
         .pointerInput(Unit) { detectTapGestures { } }.statusBarsPadding()) {
         Column(Modifier.fillMaxSize().padding(horizontal = if (isWide) 40.dp else 16.dp).padding(top = 12.dp, bottom = 12.dp + LocalBottomInset.current)) {

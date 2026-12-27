@@ -86,9 +86,6 @@ object Torrents {
         session = s
     }
 
-    /** The port this device's torrent session listens on (tests seed to it). */
-    internal fun listenPort(): Int = session().swig().listen_port()
-
     /**
      * Starts [uri] (a magnet link, or the address of a .torrent file) and returns the local address the player
      * plays, once the start of the video is there. [onStatus] gets progress while it connects and buffers.

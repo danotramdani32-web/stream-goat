@@ -40,15 +40,6 @@ object Settings {
         store(key).edit().putString(key, value.toString()).apply()
     }
 
-    /** Before profiles (v5 and older) these were app-wide: they become the first profile's. */
-    fun migrateToProfiles() {
-        if (prefs.contains("profiles_migrated")) return
-        val target = App.context.getSharedPreferences("profile_settings", 0).edit()
-        prefs.getAll().forEach { (k, v) -> if (k in PROFILE_KEYS && v is String) target.putString(k, v) }
-        target.apply()
-        prefs.edit().putString("profiles_migrated", "true").apply()
-    }
-
     /** Settings → Phone remote: the phone page that controls the app is on (while the app runs). */
     var phoneRemote: Boolean
         get() = string("phone_remote", "false").toBoolean()
@@ -103,10 +94,6 @@ object Settings {
         get() = string("debrid_max_results", "0").toIntOrNull() ?: 0
         set(v) = put("debrid_max_results", v)
 
-    /** Lower-power playback for low-end PCs and battery: skip H.264 deblocking, buffer more. */
-    var batterySaver: Boolean
-        get() = string("battery_saver", "false").toBoolean()
-        set(v) = put("battery_saver", v)
 
     var autoPlayNext: Boolean
         get() = string("auto_play_next", "true").toBoolean()
@@ -243,10 +230,6 @@ object Settings {
         get() = string("auto_update_extensions", "true").toBoolean()
         set(v) = put("auto_update_extensions", v)
 
-    /** Built-in player volume, 0–200 (VLC allows boosting above 100). */
-    var playerVolume: Int
-        get() = string("player_volume", "100").toIntOrNull()?.coerceIn(0, 200) ?: 100
-        set(v) = put("player_volume", v)
 
     /** Look for a newer release on GitHub once a day at startup. */
     var checkUpdates: Boolean
@@ -268,10 +251,6 @@ object Settings {
         get() = string("anti_spoiler", "false") == "true"
         set(v) = put("anti_spoiler", v)
 
-    /** VLC equalizer preset name ("Rock", "Classical", …); empty = off. */
-    var playerEqualizer: String
-        get() = string("player_equalizer", "")
-        set(v) = put("player_equalizer", v)
 
     /** Audio languages to pick automatically, e.g. "en" or "ja,en"; empty = the stream's default. */
     var audioLanguage: String
@@ -389,10 +368,6 @@ object Settings {
         get() = string("start_buffer_ms", "1500").toIntOrNull()?.coerceIn(300, 20_000) ?: 1500
         set(v) = put("start_buffer_ms", v.toString())
 
-    /** Player engine: "AUTO" (ExoPlayer for extension streams, VLC for Live TV, torrents and files), "EXO" or "VLC". */
-    var playerEngine: String
-        get() = string("player_engine", "AUTO")
-        set(v) = put("player_engine", v)
 
     /** The engine for one kind of source ([PlayerSource]): "EXO" or "VLC". */
     fun engineFor(kind: String): String = string("player_engine_$kind", when (kind) { "extension", "stremio" -> "EXO"; else -> "VLC" })

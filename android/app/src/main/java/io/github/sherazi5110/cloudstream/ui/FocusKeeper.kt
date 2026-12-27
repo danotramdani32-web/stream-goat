@@ -443,11 +443,6 @@ fun FocusOverlay(name: String, content: @Composable (Modifier) -> Unit) {
     }
 }
 
-/** A row whose → at the last item stays put (instead of jumping to whatever is nearest on the right). */
-fun Modifier.stopAtRowEnd(): Modifier = this.focusProperties {
-    onExit = { if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange() }
-}.focusGroup()
-
 /**
  * A focusable container that the selection falls back to when the selected card inside it disappears (the player's
  * picture): when it gets the selection that way, [FocusKeeper] still puts it back on a card.

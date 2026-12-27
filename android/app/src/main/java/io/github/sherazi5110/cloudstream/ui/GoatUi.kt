@@ -40,21 +40,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-/** An animation's frames, painted in the background in the current logo style (null until each is ready). */
-@Composable
-fun rememberGoatFrames(kind: String, px: Int): SnapshotStateList<ImageBitmap?> {
-    val rainbow = ThemeState.logoRainbow
-    val accent = Palette.accent.toArgb()
-    val frames = remember(kind, px, rainbow, accent) { mutableStateListOf<ImageBitmap?>().apply { repeat(runCatching { GoatArt.count(kind) }.getOrDefault(0)) { add(null) } } }
-    LaunchedEffect(frames) {
-        for (i in frames.indices) {
-            val b = withContext(Dispatchers.Default) { runCatching { GoatArt.frame(kind, i, px, rainbow, accent).asImageBitmap() }.getOrNull() }
-            frames[i] = b
-        }
-    }
-    return frames
-}
-
 /**
  * No internet: the goat's offline animation (ten pictures, one after the other), Try again, and the way to the
  * downloads, which still play.

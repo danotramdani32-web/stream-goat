@@ -51,38 +51,12 @@ object Catalogs {
         changed()
     }
 
-    /** Applies a whole Home-manager session at once, so the home screen reloads only once. */
-    fun saveAll(edits: Map<MainAPI, List<Entry>>, multiFeed: Boolean, feed: List<String>) {
-        val editor = prefs.edit()
-        edits.forEach { (api, entries) ->
-            editor.putString("order:${api.name}", JSONArray(entries.map { it.section.name }).toString())
-            editor.putString("disabled:${api.name}", JSONArray(entries.filter { !it.enabled }.map { it.section.name }).toString())
-        }
-        editor.putString("multi_feed", multiFeed.toString())
-        editor.putString("feed", JSONArray(feed).toString())
-        editor.apply()
-        changed()
-    }
-
     fun reset(api: MainAPI) {
         prefs.edit().remove("order:${api.name}").remove("disabled:${api.name}").apply()
         changed()
     }
 
-    fun isCustomized(api: MainAPI) = all(api).let { e -> e.any { !it.enabled } || e.map { it.index } != e.indices.toList() }
 
-    /** Multi-extension feed: when on, home shows [feed] providers' catalogs one after another. */
-    var multiFeed: Boolean
-        get() = prefs.getString("multi_feed", null) == "true"
-        set(v) { prefs.edit().putString("multi_feed", v.toString()).apply(); changed() }
 
-    var feed: List<String>
-        get() = list("feed")
-        set(v) { putList("feed", v); changed() }
 
-    /** The feed's providers, in order, limited to ones that are installed and have a home page. */
-    fun feedProviders(available: List<MainAPI>): List<MainAPI> {
-        val byName = available.associateBy { it.name }
-        return feed.mapNotNull { byName[it] }
-    }
 }
