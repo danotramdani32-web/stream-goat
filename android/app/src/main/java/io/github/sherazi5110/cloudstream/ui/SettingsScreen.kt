@@ -1,5 +1,6 @@
 package io.github.sherazi5110.cloudstream.ui
 
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.key.key
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -650,8 +651,9 @@ internal fun <T> StepRow(title: String, text: String?, values: List<T>, value: T
         .onPreviewKeyEvent { e ->
             if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
             when (e.key) {
-                androidx.compose.ui.input.key.Key.DirectionLeft -> { step(-1); true }
-                androidx.compose.ui.input.key.Key.DirectionRight -> { step(1); true }
+                // At either end the key goes on, so ← still reaches what's beside the row.
+                androidx.compose.ui.input.key.Key.DirectionLeft -> if (i > 0) { onChange(values[i - 1]); true } else false
+                androidx.compose.ui.input.key.Key.DirectionRight -> if (i < values.lastIndex) { onChange(values[i + 1]); true } else false
                 else -> false
             }
         }
@@ -663,13 +665,14 @@ internal fun <T> StepRow(title: String, text: String?, values: List<T>, value: T
             text?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.muted) }
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous", tint = Palette.muted,
-            modifier = Modifier.size(32.dp).clip(CircleShape).clickable { step(-1) }.padding(6.dp))
+            // Mouse and touch only: the row itself takes the remote (a focusable arrow showed no selection).
+            modifier = Modifier.size(40.dp).clip(CircleShape).focusProperties { canFocus = false }.clickable { step(-1) }.padding(8.dp))
         Text(label(value), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Palette.accent, maxLines = 1,
             modifier = Modifier.widthIn(min = 56.dp).background(Palette.accent.copy(alpha = 0.14f), RoundedCornerShape(50))
                 .border(1.dp, Palette.accent.copy(alpha = 0.3f), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next", tint = Palette.muted,
-            modifier = Modifier.size(32.dp).clip(CircleShape).clickable { step(1) }.padding(6.dp))
+            modifier = Modifier.size(40.dp).clip(CircleShape).focusProperties { canFocus = false }.clickable { step(1) }.padding(8.dp))
     }
 }
 

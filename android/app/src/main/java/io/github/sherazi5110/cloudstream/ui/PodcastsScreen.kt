@@ -1,5 +1,8 @@
 package io.github.sherazi5110.cloudstream.ui
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.shadow
@@ -120,12 +123,16 @@ fun PodcastsScreen() {
     BackHandler(enabled = PodcastUi.open != null || sheetOpen) {
         if (PodcastUi.subsFull) PodcastUi.subsFull = false else if (sheetOpen) PodcastUi.sheet = false else PodcastUi.open = null
     }
-    if (sheetOpen) { FullPodcastPlayer(); return }
-    if (wide) Box(Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp)) { Browse() }
-    else Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f)) { Browse() }
-        // Phones: the pill at the bottom; tap opens the player on the whole screen.
-        if (PodcastPlayer.episode != null) PodcastPill(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
+    // The page stays under the player (its place, its episodes and the selection survive closing it); the player
+    // is a focus overlay, so the remote stays in it.
+    Box(Modifier.fillMaxSize()) {
+        if (wide) Box(Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp)) { Browse() }
+        else Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f)) { Browse() }
+            // Phones: the pill at the bottom; tap opens the player on the whole screen.
+            if (PodcastPlayer.episode != null && !sheetOpen) PodcastPill(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
+        }
+        if (sheetOpen) FocusOverlay("podcast player") { trap -> FullPodcastPlayer(trap) }
     }
 }
 
@@ -425,7 +432,11 @@ private fun ShowPage(s: Podcasts.Show, edge: androidx.compose.ui.unit.Dp) {
     var shown by remember(s.id) { mutableStateOf(40) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = edge, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            Text("‹ Podcasts", color = Palette.muted, fontWeight = FontWeight.SemiBold, modifier = Modifier.card(RoundedCornerShape(8.dp)) { PodcastUi.open = null }.padding(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("‹ Podcasts", color = Palette.muted, fontWeight = FontWeight.SemiBold, modifier = Modifier.card(RoundedCornerShape(8.dp)) { PodcastUi.open = null }.padding(6.dp))
+                // Tablets and TVs: what's playing stays at hand on a show's page too.
+                if (docked && PodcastPlayer.episode != null) { Spacer(Modifier.weight(1f)); PodcastPill() }
+            }
             Row(Modifier.padding(top = 6.dp).clip(RoundedCornerShape(18.dp))
                 .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xB83E121C), Color(0xEB140E18))))
                 .border(1.dp, Line, RoundedCornerShape(18.dp)).padding(16.dp)) {
@@ -496,10 +507,8 @@ private fun Controls(compact: Boolean = false) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (compact) 18.dp else 28.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically) {
         CtrlPill("−15s") { PodcastPlayer.skip(-15_000) }
-        val playFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-        // The player takes the remote's selection when it opens, on Play/Pause.
-        LaunchedEffect(Unit) { if (isTv) { kotlinx.coroutines.delay(100); runCatching { playFocus.requestFocus() } } }
-        Box(Modifier.size(if (compact) 60.dp else 64.dp).focusRequester(playFocus).card(CircleShape) { PodcastPlayer.toggle() }.background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+        val playFocus = LocalPlayFocus.current
+        Box(Modifier.size(if (compact) 60.dp else 64.dp).then(if (playFocus != null) Modifier.focusRequester(playFocus) else Modifier).card(CircleShape) { PodcastPlayer.toggle() }.background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
             if (PodcastPlayer.loading) Spinner(Modifier.size(26.dp))
             else Icon(if (PodcastPlayer.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (PodcastPlayer.playing) "Pause" else "Play",
                 tint = Color.Black, modifier = Modifier.size(34.dp))
@@ -614,10 +623,12 @@ private fun LiveSubtitles() {
         return
     }
     val list = rememberLazyListState()
-    LaunchedEffect(now) { runCatching { list.animateScrollToItem((now - 2).coerceAtLeast(0)) } }
+    // While the remote is on a line, the list stays put.
+    var inList by remember { mutableStateOf(false) }
+    LaunchedEffect(now) { if (!inList) runCatching { list.animateScrollToItem((now - 2).coerceAtLeast(0)) } }
     // Two lines can start at the same moment: their keys repeated and closed the app.
     val keys = remember(cues) { uniqueKeys(cues) { it.start } }
-    LazyColumn(Modifier.fillMaxSize(), state = list, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize().onFocusChanged { inList = it.hasFocus }, state = list, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         items(cues.size, key = { keys[it] }) { i ->
             val distance = i - now
             Text(cues[i].text, fontSize = if (i == now) 24.sp else 18.sp, fontWeight = if (i == now) FontWeight.Bold else FontWeight.Medium,
@@ -646,11 +657,17 @@ private fun PodcastPill(modifier: Modifier = Modifier) {
  * controls, and Subtitles · Show notes · Queue. The subtitles can fill the screen too.
  */
 @Composable
-private fun FullPodcastPlayer() {
+private fun FullPodcastPlayer(modifier: Modifier = Modifier) {
     val e = PodcastPlayer.episode ?: return
     val s = PodcastPlayer.show
     val wide = docked
-    Box(Modifier.fillMaxSize().background(Palette.background)
+    val playFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    // The player takes the remote's selection when it opens, on Play/Pause (only then: not when subtitles go full screen).
+    LaunchedEffect(Unit) { if (isTv) { kotlinx.coroutines.delay(120); runCatching { playFocus.requestFocus() } } }
+    androidx.compose.runtime.CompositionLocalProvider(LocalPlayFocus provides playFocus) {
+    Box(modifier.fillMaxSize().background(Palette.background)
+        // Taps on empty parts don't reach the page under it.
+        .pointerInput(Unit) { detectTapGestures { } }
         .then(if (Palette.isAmoled) Modifier else Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(
             androidx.compose.ui.graphics.lerp(Palette.background, Palette.accent, 0.30f), Palette.background, Palette.background)))).statusBarsPadding()) {
         Column(Modifier.fillMaxSize().padding(horizontal = if (wide) 40.dp else 16.dp).padding(top = 12.dp, bottom = 12.dp + LocalBottomInset.current)) {
@@ -686,7 +703,11 @@ private fun FullPodcastPlayer() {
             }
         }
     }
+    }
 }
+
+/** The full player's Play/Pause, which takes the remote's selection when the player opens. */
+private val LocalPlayFocus = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.focus.FocusRequester?> { null }
 
 @Composable
 private fun PlayerPane() = when (PodcastUi.dockTab) {

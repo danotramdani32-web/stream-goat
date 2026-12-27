@@ -157,8 +157,11 @@ fun PlayerScreen(screen: Screen.Player) {
     // Next-episode countdown: shown from the credits (or 20 s before the end); seeking back resets it.
     var countdownLeft by remember(c) { mutableIntStateOf(-1) } // -1 = not showing
     var countdownCancelled by remember(c) { mutableStateOf(false) }
-    val countdownAt = c.countdownStart()
-    val inCountdown = Settings.autoPlayNext && !io.github.sherazi5110.cloudstream.player.SleepTimer.atEnd && countdownAt != null && c.started && c.time >= countdownAt && !c.ended
+    // Derived: reading c.time here recomposed the whole player screen at every position update.
+    val inCountdown by remember(c) { androidx.compose.runtime.derivedStateOf {
+        val at = c.countdownStart()
+        Settings.autoPlayNext && !io.github.sherazi5110.cloudstream.player.SleepTimer.atEnd && at != null && c.started && c.time >= at && !c.ended
+    } }
     // Not when the episode ends: a cancelled countdown stays cancelled, so the end goes back instead of playing on.
     LaunchedEffect(inCountdown) { if (!inCountdown && !c.ended) { countdownLeft = -1; countdownCancelled = false } }
     LaunchedEffect(inCountdown, countdownCancelled) {
@@ -204,7 +207,9 @@ fun PlayerScreen(screen: Screen.Player) {
         insets?.hide(WindowInsetsCompat.Type.systemBars())
         val orientation = activity?.requestedOrientation
         io.github.sherazi5110.cloudstream.Music.pauseForVideo()
-        YtSession.pause()
+        io.github.sherazi5110.cloudstream.PodcastPlayer.pause()
+        // Cheap TV boxes have one or two hardware decoders: on Saver the YouTube player gives its up.
+        if (io.github.sherazi5110.cloudstream.Memory.saver) YtSession.close() else YtSession.pause()
         onDispose {
             insets?.show(WindowInsetsCompat.Type.systemBars())
             if (!isTv) activity?.requestedOrientation = orientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED

@@ -90,6 +90,9 @@ private class YtFeed {
     var loading by mutableStateOf(false)
     var done by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
+    /** Each page keeps its own place: one shared list state opened a channel already scrolled, and Back lost Home's. */
+    val grid = androidx.compose.foundation.lazy.grid.LazyGridState()
+    val list = androidx.compose.foundation.lazy.LazyListState()
 }
 
 private object YtTab {
@@ -209,7 +212,14 @@ fun YouTubeScreen() {
     val scope = rememberCoroutineScope()
     // Never empty: Back pressed twice quickly ran with the old "more than one page" and removed the last page (crash).
     val page = YtTab.stack.lastOrNull() ?: YtPage.Section("Home")
-    BackHandler(enabled = YtTab.stack.size > 1) { if (YtTab.stack.size > 1) YtTab.stack.removeAt(YtTab.stack.lastIndex) }
+    // Back: the previous page, then from a topic chip to All, then from Subscriptions/History… to Home; then out.
+    BackHandler(enabled = YtTab.stack.size > 1 || YtTab.homeChip != null || YtTab.stack.lastOrNull() != YtPage.Section("Home")) {
+        when {
+            YtTab.stack.size > 1 -> YtTab.stack.removeAt(YtTab.stack.lastIndex)
+            YtTab.homeChip != null -> YtTab.homeChip = null
+            else -> YtTab.section("Home")
+        }
+    }
     LaunchedEffect(Unit) { if (!ytOfflineForTests) { Yt.init(App.context); Yt.refreshAccount() } }
     var signingIn by remember { mutableStateOf(false) }
     val wide = isWide || isTv
@@ -348,7 +358,7 @@ private fun Feed(page: YtPage, scope: CoroutineScope, wide: Boolean) {
     if (YtTab.loadedFor != account) { YtTab.loadedFor = account; YtTab.reloadAll() }
     val feed = remember(page, account, YtTab.refreshes) { YtTab.feeds.getOrPut(page) { YtFeed() } }
     LaunchedEffect(page, account, YtTab.refreshes) { if (feed.items.isEmpty()) YtTab.load(App.scope, page, feed) }
-    val state = rememberLazyGridState()
+    val state = feed.grid
     val nearEnd by remember { derivedStateOf { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= state.layoutInfo.totalItemsCount - 6 } }
     LaunchedEffect(nearEnd, feed.items.size) { if (nearEnd && feed.items.isNotEmpty()) YtTab.load(App.scope, page, feed) }
     val shorts = page == YtPage.Section("Shorts")
@@ -390,8 +400,8 @@ private fun Shelves(page: YtPage, feed: YtFeed) {
     // Copies: the lists can change while the page draws.
     val shelves = feed.shelves
     val inShelves = remember(shelves) { shelves.flatMap { r -> r.items.mapNotNull { it.videoId ?: it.playlistId ?: it.channelId } }.toHashSet() }
-    val rest = feed.items.toList().filter { (it.videoId ?: it.playlistId ?: it.channelId) !in inShelves }
-    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    val rest = remember(feed.items.size, inShelves) { feed.items.toList().filter { (it.videoId ?: it.playlistId ?: it.channelId) !in inShelves } }
+    val state = feed.list
     val nearEnd by remember { derivedStateOf { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= state.layoutInfo.totalItemsCount - 3 } }
     LaunchedEffect(nearEnd, feed.items.size) { if (nearEnd) YtTab.load(App.scope, page, feed) }
     val cardWidth = if (isTv) 268.dp else 290.dp

@@ -1,5 +1,6 @@
 package io.github.sherazi5110.cloudstream.ui
 
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Settings
@@ -358,6 +359,15 @@ private fun RingArt(t: Music.Track, size: androidx.compose.ui.unit.Dp) {
 @Composable
 private fun PlayingBars(modifier: Modifier = Modifier) {
     val accent = Palette.accent
+    // Paused or Saver: still bars (the animation redrew the window every frame).
+    if (!Music.playing || io.github.sherazi5110.cloudstream.Memory.saver) {
+        Box(modifier.size(16.dp).drawBehind {
+            val w = size.width / 5
+            for (i in 0..2) drawRoundRect(accent, topLeft = androidx.compose.ui.geometry.Offset(i * 2 * w, size.height * 0.6f),
+                size = androidx.compose.ui.geometry.Size(w, size.height * 0.4f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(w / 2))
+        })
+        return
+    }
     val anim = androidx.compose.animation.core.rememberInfiniteTransition(label = "bars")
     val phase by anim.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
         androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.LinearEasing)), label = "phase")
@@ -532,7 +542,7 @@ private fun Vinyl(art: String?, modifier: Modifier) {
 @Composable
 private fun SpinningRecord(art: String?, modifier: Modifier) {
     val angle = remember { androidx.compose.animation.core.Animatable(0f) }
-    val playing = Music.playing && !LocalInspectionModeSafe()
+    val playing = Music.playing && !LocalInspectionModeSafe() && !io.github.sherazi5110.cloudstream.Memory.saver
     LaunchedEffect(playing) {
         if (!playing) return@LaunchedEffect
         while (true) {
@@ -684,6 +694,8 @@ private fun SearchPage(search: (String) -> Unit) {
                 trailingIcon = { if (MusicUi.query.isNotEmpty()) IconAction(Icons.Filled.Close, "Clear") { MusicUi.query = "" } },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { search(MusicUi.query.trim()) }),
                 modifier = Modifier.tvKeyboard().weight(1f).padding(start = 8.dp).focusRequester(box).dpadLeaves())
+            // TVs and tablets: the song playing stays at hand (the top bar with its pill isn't on this page).
+            if (isWide) TopMiniPlayer(Modifier.padding(start = 12.dp))
         }
         if (MusicUi.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         MusicUi.error?.let { Text(it, color = Palette.muted, modifier = Modifier.padding(horizontal = side, vertical = 8.dp)) }
@@ -726,6 +738,7 @@ private fun TrackListPage(title: String, tracks: List<Music.Track>, onBack: () -
                 IconAction(Icons.AutoMirrored.Filled.ArrowBack, "Back") { onBack() }
                 Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 action?.let { (label, run) -> PillButton(label, null, primary = false, compact = true) { run() } }
+                if (isWide) TopMiniPlayer(Modifier.padding(start = 12.dp))
             }
             if (tracks.isNotEmpty()) Row(Modifier.padding(horizontal = side, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillButton("Play all", Icons.Filled.PlayArrow, compact = true) { Music.shuffle = false; Music.play(tracks.first(), tracks) }
@@ -1122,10 +1135,12 @@ private fun LyricsView(t: Music.Track, modifier: Modifier, big: Boolean) {
     var lines by remember(t.url) { mutableStateOf(io.github.sherazi5110.cloudstream.Lyrics.cached(t.url)) }
     LaunchedEffect(t.url) { if (lines == null) lines = runCatching { io.github.sherazi5110.cloudstream.Lyrics.find(t) }.getOrDefault(emptyList()) }
     val list = lines
-    val now = list?.indexOfLast { it.ms <= Music.position } ?: -1
+    val now by remember(list) { androidx.compose.runtime.derivedStateOf { list?.indexOfLast { it.ms <= Music.position } ?: -1 } }
+    // While the remote is on a line, the list stays put (it scrolled the selected line away at each new line).
+    var inList by remember { mutableStateOf(false) }
     // Opens at the line being sung (then follows it as it's sung).
     val state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (now - if (big) 5 else 0).coerceAtLeast(0))
-    LaunchedEffect(now) { if (now >= 0) state.animateScrollToItem((now - if (big) 5 else 0).coerceAtLeast(0)) }
+    LaunchedEffect(now) { if (now >= 0 && !inList) runCatching { state.animateScrollToItem((now - if (big) 5 else 0).coerceAtLeast(0)) } }
     val accent = Palette.accent
     val size = when { !big -> 17.sp; isTv -> 34.sp; isWide -> 30.sp; else -> 24.sp }
     when {
@@ -1133,7 +1148,7 @@ private fun LyricsView(t: Music.Track, modifier: Modifier, big: Boolean) {
         list.isEmpty() -> Box(modifier, contentAlignment = Alignment.Center) {
             Text("No synced lyrics found for this song", color = Palette.muted, textAlign = TextAlign.Center)
         }
-        else -> LazyColumn(modifier, state = state, verticalArrangement = Arrangement.spacedBy(if (big) 14.dp else 8.dp),
+        else -> LazyColumn(modifier.onFocusChanged { inList = it.hasFocus }, state = state, verticalArrangement = Arrangement.spacedBy(if (big) 14.dp else 8.dp),
             contentPadding = PaddingValues(vertical = 12.dp)) {
             items(list.size) { i ->
                 val line = list[i]

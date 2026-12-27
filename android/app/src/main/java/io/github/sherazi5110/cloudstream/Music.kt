@@ -165,7 +165,12 @@ object Music {
                         if (resumeAt > 0) { val at = resumeAt; resumeAt = 0; runCatching { time = at } }
                     }
                     MediaPlayer.Event.Paused, MediaPlayer.Event.Stopped -> { playing = false; if (current != null) MusicService.update() }
-                    MediaPlayer.Event.TimeChanged -> { Music.position = e.timeChanged; onTime(e.timeChanged) }
+                    MediaPlayer.Event.TimeChanged -> {
+                        // Four updates a second at most: VLC sends many more, and each one redrew the lyrics.
+                        val t = e.timeChanged
+                        if (kotlin.math.abs(t - Music.position) >= 250 || t < Music.position) Music.position = t
+                        onTime(t)
+                    }
                     MediaPlayer.Event.LengthChanged -> Music.length = e.lengthChanged
                     MediaPlayer.Event.EndReached -> App.scope.launch(Dispatchers.Main) { next() }
                     MediaPlayer.Event.EncounteredError -> {

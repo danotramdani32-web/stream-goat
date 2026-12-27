@@ -113,6 +113,8 @@ internal fun mediaKey(e: androidx.compose.ui.input.key.KeyEvent): Boolean {
         }
         else -> when {
             isToggle -> toggle(YtSession.playing) { YtSession.toggle() }
+            k == androidx.compose.ui.input.key.Key.MediaFastForward -> { YtSession.skip(10_000); true }
+            k == androidx.compose.ui.input.key.Key.MediaRewind -> { YtSession.skip(-10_000); true }
             else -> false
         }
     }

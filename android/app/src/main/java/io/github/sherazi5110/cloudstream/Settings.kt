@@ -341,7 +341,7 @@ object Settings {
     /** Memory use: "" = Automatic (by the device's RAM), or SAVER / BALANCED / PERFORMANCE. Applies fully after a restart. */
     var memoryMode: String
         get() = string("memory_mode", "")
-        set(v) = put("memory_mode", v)
+        set(v) { put("memory_mode", v); Memory.settingChanged() }
 
     /** Lower-resolution posters and pictures (null = automatic: on for old or low-memory devices). */
     var lowResImages: Boolean?

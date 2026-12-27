@@ -1,5 +1,6 @@
 package io.github.sherazi5110.cloudstream.ui
 
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -147,27 +148,31 @@ fun SportsScreen() {
     val s = SportsState
     val scope = rememberCoroutineScope()
     // Scores refresh every 30 seconds while the tab is open.
+    // Only while the app is on screen (it kept fetching some fifty feeds every 30 s in the background).
+    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(Unit) {
-        while (true) {
-            if (System.currentTimeMillis() - s.loadedAt > 25_000L) s.refresh()
-            delay(30_000L)
+        life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                if (System.currentTimeMillis() - s.loadedAt > 25_000L) s.refresh()
+                delay(if (io.github.sherazi5110.cloudstream.Memory.saver) 60_000L else 30_000L)
+            }
         }
     }
     LaunchedEffect(s.filter) { s.loadNews() }
 
     val favLeagues = SportsFavourites.leagues
     val favTeams = SportsFavourites.teams
-    val all = s.matches.filter { (s.filter == "All" || it.group == s.filter) && (s.league == null || it.leagueKey == s.league!!.first) }
-    val live = all.filter { it.live }.sortedBy { it.start }
-    val now = System.currentTimeMillis()
-    val upcoming = all.filter { it.upcoming && it.start > now - 3 * 3600_000L }.sortedBy { it.start }
-    val results = all.filter { it.finished }.sortedByDescending { it.start }
+    // Remembered: typing in the search box recomposes the screen, and these went through every match each time.
+    val all = remember(s.matches, s.filter, s.league) { s.matches.filter { (s.filter == "All" || it.group == s.filter) && (s.league == null || it.leagueKey == s.league!!.first) } }
+    val live = remember(all) { all.filter { it.live }.sortedBy { it.start } }
+    val upcoming = remember(all) { val now = System.currentTimeMillis(); all.filter { it.upcoming && it.start > now - 3 * 3600_000L }.sortedBy { it.start } }
+    val results = remember(all) { all.filter { it.finished }.sortedByDescending { it.start } }
     val edge = if (isWide) 28.dp else 14.dp
     val cardWidth = if (isWide) 420.dp else 320.dp
     val zone = java.time.ZoneId.systemDefault()
     // The schedule's day (the week strip), today at first.
     var day by remember { mutableStateOf(java.time.LocalDate.now(zone)) }
-    val dayMatches = all.filter { java.time.Instant.ofEpochMilli(it.start).atZone(zone).toLocalDate() == day }.sortedBy { it.start }
+    val dayMatches = remember(all, day) { all.filter { java.time.Instant.ofEpochMilli(it.start).atZone(zone).toLocalDate() == day }.sortedBy { it.start } }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp + LocalBottomInset.current)) {
         item(key = "top") {

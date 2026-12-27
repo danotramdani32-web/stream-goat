@@ -164,6 +164,7 @@ object PodcastPlayer {
         save()
         ticker?.cancel(); ticker = null
         created?.let { it.stop(); it.clearMediaItems() }
+        if (Memory.saver) { created?.release(); created = null }
         show = null; episode = null; playing = false; cues = emptyList(); subtitlesOn = false
     }
 
