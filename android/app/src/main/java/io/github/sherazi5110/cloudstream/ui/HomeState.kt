@@ -205,9 +205,3 @@ fun HomeState.togglePin(api: MainAPI) {
     providers = pinnedFirst(providers)
 }
 
-/** Opens Home on [api] (one of Your websites, chosen in Extensions): its rows show, as an extension's do. */
-fun openOnHome(api: MainAPI) {
-    if (sharedHome.providers.none { it.name == api.name }) sharedHome.providers = Engine.providers().filter { it.hasMainPage }.let(::pinnedFirst)
-    sharedHome.choose(api)
-    Nav.tab = Tab.HOME
-}

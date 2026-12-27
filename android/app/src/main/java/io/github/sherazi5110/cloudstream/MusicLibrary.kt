@@ -24,9 +24,6 @@ object MusicLibrary {
 
     /** Playlist name → songs (in order). */
     val playlists = mutableStateMapOf<String, List<Music.Track>>().apply { putAll(loadPlaylists()) }
-    /** Songs downloading now: url → percent. */
-    val downloading = mutableStateMapOf<String, Int>()
-
     private val prefs get() = App.context.getSharedPreferences("music_playlists", 0)
     private val dir get() = File(App.context.filesDir, "music").apply { mkdirs() }
 
@@ -71,85 +68,6 @@ object MusicLibrary {
     /** The downloaded file of a song, if it's downloaded. */
     fun localFile(url: String): File? = fileOf(url).takeIf { it.isFile && it.length() > 0 && downloads.contains(url) }
     fun isDownloaded(t: Music.Track) = localFile(t.url) != null
-
-    fun download(t: Music.Track) {
-        if (isDownloaded(t) || t.url in downloading) return
-        downloading[t.url] = 0
-        App.toast("Downloading \"${t.title}\"")
-        App.scope.launch(Dispatchers.IO) {
-            val ok = runCatching {
-                // M4A (AAC) plays everywhere; from YouTube, or a Piped server when YouTube blocks this connection.
-                val audio = Music.audioUrl(t.url, m4a = true)
-                val tmp = File(dir, fileOf(t.url).name + ".part")
-                fetchFast(audio, tmp) { pct -> withContext(Dispatchers.Main) { downloading[t.url] = pct } }
-                if (!tmp.renameTo(fileOf(t.url))) error("Couldn't save it")
-            }
-            withContext(Dispatchers.Main) {
-                downloading.remove(t.url)
-                ok.onSuccess { downloads.add(t.entry()); App.toast("Downloaded \"${t.title}\"") }
-                    .onFailure { App.toast("Couldn't download \"${t.title}\": ${it.message}") }
-            }
-        }
-    }
-
-    /**
-     * Downloads [url] into [out] at full speed. YouTube slows a single long request for a whole file down to about
-     * playback speed; short pieces (each asked for with "range", as YouTube's own apps do) aren't slowed, so the
-     * file comes in 1 MB pieces, 4 at a time.
-     */
-    private suspend fun fetchFast(url: String, out: File, progress: suspend (Int) -> Unit) = kotlinx.coroutines.coroutineScope {
-        val client = com.lagradost.cloudstream3.app.baseClient
-        val chunk = 1L shl 20
-        fun request(from: Long, to: Long): okhttp3.Request {
-            val ranged = if ("googlevideo" in url || "/videoplayback" in url) url + (if ('?' in url) "&" else "?") + "range=$from-$to" else url
-            return okhttp3.Request.Builder().url(ranged).header("User-Agent", "Mozilla/5.0").header("Range", "bytes=$from-$to").build()
-        }
-        // The size: in YouTube's address (clen), else from the first piece's answer.
-        var total = Regex("[?&]clen=(\\d+)").find(url)?.groupValues?.get(1)?.toLongOrNull() ?: -1L
-        if (total <= 0) {
-            client.newCall(request(0, chunk - 1)).execute().use { r ->
-                if (!r.isSuccessful) error("HTTP ${r.code}")
-                total = r.header("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: -1L
-                if (r.code != 206 || total <= 0) {
-                    // The server doesn't do pieces: one request, as it comes.
-                    val len = r.body.contentLength()
-                    out.outputStream().use { o -> r.body.byteStream().use { i ->
-                        val buf = ByteArray(64 * 1024); var done = 0L; var n: Int
-                        while (i.read(buf).also { n = it } > 0) { o.write(buf, 0, n); done += n; if (len > 0) progress((done * 100 / len).toInt()) }
-                    } }
-                    return@coroutineScope
-                }
-            }
-        }
-        val pieces = (0 until total step chunk).map { it to minOf(it + chunk, total) - 1 }
-        val done = java.util.concurrent.atomic.AtomicLong()
-        val gate = kotlinx.coroutines.sync.Semaphore(4)
-        java.io.RandomAccessFile(out, "rw").use { raf ->
-            raf.setLength(total)
-            pieces.map { (from, to) ->
-                async(Dispatchers.IO) {
-                    gate.withPermit {
-                        var tries = 0
-                        while (true) {
-                            val bytes = runCatching {
-                                client.newCall(request(from, to)).execute().use { r ->
-                                    if (!r.isSuccessful) error("HTTP ${r.code}")
-                                    r.body.bytes().also { if (it.size.toLong() != to - from + 1) error("Short piece") }
-                                }
-                            }
-                            if (bytes.isSuccess) {
-                                synchronized(raf) { raf.seek(from); raf.write(bytes.getOrThrow()) }
-                                progress((done.addAndGet(to - from + 1) * 100 / total).toInt())
-                                break
-                            }
-                            if (++tries >= 4) throw bytes.exceptionOrNull()!!
-                            kotlinx.coroutines.delay(500L * tries)
-                        }
-                    }
-                }
-            }.awaitAll()
-        }
-    }
 
     fun deleteDownload(t: Music.Track) { fileOf(t.url).delete(); downloads.remove(t.url); App.toast("Download removed") }
 }

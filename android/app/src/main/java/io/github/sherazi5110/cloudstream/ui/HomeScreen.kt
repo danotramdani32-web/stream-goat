@@ -330,33 +330,6 @@ internal object HomeRowsMemory {
     var mdb: Pair<String, List<io.github.sherazi5110.cloudstream.MdbList.Row>> = "" to emptyList()
 }
 
-/** Your MDBList lists (Settings → Metadata & integrations), a row each. */
-@Composable
-fun MdbListRows(posterWidth: androidx.compose.ui.unit.Dp) {
-    val key = io.github.sherazi5110.cloudstream.Profiles.current.id + "|" + io.github.sherazi5110.cloudstream.Settings.mdblistKey + io.github.sherazi5110.cloudstream.Settings.mdblistLinks
-    val rows by androidx.compose.runtime.produceState(HomeRowsMemory.mdb.takeIf { it.first == key }?.second.orEmpty(), key) {
-        value = runCatching { io.github.sherazi5110.cloudstream.MdbList.rows() }.getOrDefault(emptyList()).also { HomeRowsMemory.mdb = key to it }
-    }
-    val edge = if (isWide) 40.dp else 16.dp
-    Column {
-        rows.forEach { row ->
-            Column(Modifier.padding(top = 12.dp)) {
-                SectionTitle(row.title, Modifier.padding(horizontal = edge))
-                TvRowScroll { rowState -> LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = edge, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(if (isWide) 14.dp else 10.dp)) {
-                    val ranks = if (isRankedRow(row.title)) row.items.take(10).mapIndexed { i, it -> it.url to i + 1 }.toMap() else emptyMap()
-                    uniqueItems(row.items, key = { "mdb|${row.title}|${it.url}" }) { item ->
-                        val card = @Composable {
-                            PosterCard(item, posterWidth) { openTitle(item) }
-                        }
-                        ranks[item.url]?.let { RankedPoster(it, posterWidth, card) } ?: card()
-                    }
-                } }
-            }
-        }
-    }
-}
-
 @Composable
 fun ContinueRow(entries: List<WatchEntry>, cardWidth: androidx.compose.ui.unit.Dp, onFocus: ((WatchEntry) -> Unit)? = null) {
     val edge = if (isWide) 40.dp else 16.dp

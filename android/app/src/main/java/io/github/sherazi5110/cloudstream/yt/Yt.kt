@@ -155,6 +155,14 @@ object Yt {
         channelId = m.channelId, playlistId = m.playlistId, type = m.type, badge = m.badgeText, watched = m.percentWatched, raw = m,
     )
 
+    /** A video known only by its id (a Music song's video, opened in the YouTube player). */
+    fun videoItem(id: String, title: String, channel: String, thumbnail: String?, durationMs: Long): Item {
+        val m = com.liskovsoft.youtubeapi.service.data.YouTubeMediaItem().apply {
+            videoId = id; this.title = title; secondTitle = channel; cardImageUrl = thumbnail
+        }
+        return item(m).copy(durationMs = durationMs, type = MediaItem.TYPE_VIDEO)
+    }
+
     fun row(g: MediaGroup?) = Row(g?.title.orEmpty(), g?.mediaItems.orEmpty().map(::item), g)
 
     /** Rows that arrive bit by bit (Home, search, a channel): each value is the whole list so far. */

@@ -30,7 +30,11 @@ object Memory {
     }
 
     /** The level in use: the setting, else Automatic. */
-    val level: Level get() = Settings.memoryMode.takeIf { it.isNotBlank() }?.let { runCatching { Level.valueOf(it) }.getOrNull() } ?: automatic
+    // Kept: it was read from the settings file at every card and every picture. Settings → Memory resets it.
+    @Volatile private var cached: Level? = null
+    val level: Level get() = cached ?: (Settings.memoryMode.takeIf { it.isNotBlank() }?.let { runCatching { Level.valueOf(it) }.getOrNull() } ?: automatic)
+        .also { cached = it }
+    fun settingChanged() { cached = null }
 
     val saver: Boolean get() = level == Level.SAVER
 

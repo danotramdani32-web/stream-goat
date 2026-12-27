@@ -35,18 +35,11 @@ object Settings {
     )
 
     private fun store(key: String) = if (key in PROFILE_KEYS) profilePrefs else prefs
-    private fun string(key: String, def: String) = store(key).getString(key, null) ?: def
+    // A backup from another build can hold a value of another type: read as text, not a crash at every start.
+    private fun string(key: String, def: String) =
+        runCatching { store(key).getString(key, null) }.getOrElse { store(key).all[key]?.toString() } ?: def
     private fun put(key: String, value: Any) {
         store(key).edit().putString(key, value.toString()).apply()
-    }
-
-    /** Before profiles (v5 and older) these were app-wide: they become the first profile's. */
-    fun migrateToProfiles() {
-        if (prefs.contains("profiles_migrated")) return
-        val target = App.context.getSharedPreferences("profile_settings", 0).edit()
-        prefs.getAll().forEach { (k, v) -> if (k in PROFILE_KEYS && v is String) target.putString(k, v) }
-        target.apply()
-        prefs.edit().putString("profiles_migrated", "true").apply()
     }
 
     /** Settings → Phone remote: the phone page that controls the app is on (while the app runs). */
@@ -103,10 +96,6 @@ object Settings {
         get() = string("debrid_max_results", "0").toIntOrNull() ?: 0
         set(v) = put("debrid_max_results", v)
 
-    /** Lower-power playback for low-end PCs and battery: skip H.264 deblocking, buffer more. */
-    var batterySaver: Boolean
-        get() = string("battery_saver", "false").toBoolean()
-        set(v) = put("battery_saver", v)
 
     var autoPlayNext: Boolean
         get() = string("auto_play_next", "true").toBoolean()
@@ -148,7 +137,7 @@ object Settings {
         set(v) = put("music_country", v)
     /** Music: song languages for its charts, in order. */
     var musicLanguages: List<String>
-        get() = string("music_languages", "").split(',').map { it.trim() }.filter { it.isNotBlank() }
+        get() = string("music_languages", "").split(',').map { it.trim() }.filter { it.isNotBlank() }.distinct()
         set(v) = put("music_languages", v.joinToString(","))
     /** Music asked for the country and languages already (its first-time setup). */
     var musicSetupDone: Boolean
@@ -161,6 +150,26 @@ object Settings {
     var musicHighQuality: Boolean
         get() = string("music_hq", "true").toBoolean()
         set(v) = put("music_hq", v)
+    /** Music: when the queue ends, songs like the last one carry on (a radio mix). */
+    var musicAutoplay: Boolean
+        get() = string("music_autoplay", "true").toBoolean()
+        set(v) = put("music_autoplay", v)
+    /** Music: seconds each song fades in and out (0: straight from one to the next). */
+    var musicFade: Int
+        get() = string("music_fade", "0").toIntOrNull() ?: 0
+        set(v) = put("music_fade", v)
+    /** Music: playback speed (1 = normal). */
+    var musicSpeed: Float
+        get() = string("music_speed", "1").toFloatOrNull() ?: 1f
+        set(v) = put("music_speed", v)
+    /** Music: libVLC equalizer preset (-1: off). */
+    var musicEq: Int
+        get() = string("music_eq", "-1").toIntOrNull() ?: -1
+        set(v) = put("music_eq", v)
+    /** Music: volume in percent, above 100 louder (libVLC goes up to 200). */
+    var musicBoost: Int
+        get() = string("music_boost", "100").toIntOrNull() ?: 100
+        set(v) = put("music_boost", v)
 
     /** Subtitles in your languages from OpenSubtitles when the source has none (auto-load). */
     var subtitleOnline: Boolean
@@ -223,10 +232,6 @@ object Settings {
         get() = string("auto_update_extensions", "true").toBoolean()
         set(v) = put("auto_update_extensions", v)
 
-    /** Built-in player volume, 0–200 (VLC allows boosting above 100). */
-    var playerVolume: Int
-        get() = string("player_volume", "100").toIntOrNull()?.coerceIn(0, 200) ?: 100
-        set(v) = put("player_volume", v)
 
     /** Look for a newer release on GitHub once a day at startup. */
     var checkUpdates: Boolean
@@ -248,10 +253,6 @@ object Settings {
         get() = string("anti_spoiler", "false") == "true"
         set(v) = put("anti_spoiler", v)
 
-    /** VLC equalizer preset name ("Rock", "Classical", …); empty = off. */
-    var playerEqualizer: String
-        get() = string("player_equalizer", "")
-        set(v) = put("player_equalizer", v)
 
     /** Audio languages to pick automatically, e.g. "en" or "ja,en"; empty = the stream's default. */
     var audioLanguage: String
@@ -342,7 +343,7 @@ object Settings {
     /** Memory use: "" = Automatic (by the device's RAM), or SAVER / BALANCED / PERFORMANCE. Applies fully after a restart. */
     var memoryMode: String
         get() = string("memory_mode", "")
-        set(v) = put("memory_mode", v)
+        set(v) { put("memory_mode", v); Memory.settingChanged() }
 
     /** Lower-resolution posters and pictures (null = automatic: on for old or low-memory devices). */
     var lowResImages: Boolean?
@@ -369,10 +370,6 @@ object Settings {
         get() = string("start_buffer_ms", "1500").toIntOrNull()?.coerceIn(300, 20_000) ?: 1500
         set(v) = put("start_buffer_ms", v.toString())
 
-    /** Player engine: "AUTO" (ExoPlayer for extension streams, VLC for Live TV, torrents and files), "EXO" or "VLC". */
-    var playerEngine: String
-        get() = string("player_engine", "AUTO")
-        set(v) = put("player_engine", v)
 
     /** The engine for one kind of source ([PlayerSource]): "EXO" or "VLC". */
     fun engineFor(kind: String): String = string("player_engine_$kind", when (kind) { "extension", "stremio" -> "EXO"; else -> "VLC" })

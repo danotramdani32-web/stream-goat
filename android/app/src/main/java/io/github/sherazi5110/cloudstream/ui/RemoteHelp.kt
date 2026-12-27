@@ -21,9 +21,6 @@ import androidx.compose.ui.window.DialogProperties
 /** "Remote and mouse": what each key, click and tap does in Live TV (the channel list, the guide and the player). */
 object RemoteHelp {
     var show by mutableStateOf(false)
-    /** Previous/Next on the live bar: the next channel opens with the bar still up. */
-    var barAfterZap = false
-
     /** TVs: shown by itself the first time Live TV opens. */
     fun firstTime() {
         if (!isTv || io.github.sherazi5110.cloudstream.Settings.remoteHelpSeen) return

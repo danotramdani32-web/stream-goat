@@ -114,8 +114,6 @@ object LocalLibrary {
 
     // ---------------------------------------------------------------- posters
 
-    private val prefs by lazy { App.context.getSharedPreferences("local_library", 0) }
-
     /**
      * What TMDB knows about a title (name, plot, year, genres, rating, episode names and plots), saved on the phone
      * with its poster and backdrop as files: found once, then shown without the internet. Null without a TMDB key

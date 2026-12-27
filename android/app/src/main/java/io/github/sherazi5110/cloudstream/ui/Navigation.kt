@@ -232,5 +232,3 @@ private fun barIcon(tab: Tab): ImageVector = when (tab) {
     else -> Icons.Filled.Settings
 }
 
-/** Space under a page for the floating bar when the page runs under it. */
-val PhoneBarSpace = PaddingValues(bottom = 84.dp)

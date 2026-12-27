@@ -80,7 +80,7 @@ class VlcEngine : PlaybackEngine {
                 player.play()
                 player.volume = r.volume
                 player.rate = r.rate
-                player.videoScale = r.zoom.scale
+                onMain { player.videoScale = r.zoom.scale }
             } finally { opening = false }
         }
     }
@@ -90,22 +90,30 @@ class VlcEngine : PlaybackEngine {
     override fun seekTo(ms: Long) = VlcThread.run { player.setTime(ms) }
     override fun setRate(rate: Float) = VlcThread.run { player.rate = rate }
     override fun setVolume(percent: Int) = VlcThread.run { player.volume = percent }
-    override fun setZoom(z: Zoom) { zoom = z; VlcThread.run { player.videoScale = z.scale } }
+    override fun setZoom(z: Zoom) { zoom = z; onMain { player.videoScale = z.scale } }
+
+    /**
+     * The zoom resizes the picture's view (libVLC's VideoHelper), which Android allows on the main thread only: from
+     * VLC's own thread it failed ("Only the original thread that created a view hierarchy can touch its views").
+     */
+    private fun onMain(block: () -> Unit) { main.post { runCatching(block).onFailure { android.util.Log.w("vlc", "zoom failed", it) } } }
     override fun setDelays(audioMs: Long, subtitleMs: Long) {
         val sub = subtitleMs * 1000; val audio = audioMs * 1000
         VlcThread.run { if (player.spuDelay != sub) player.spuDelay = sub; if (player.audioDelay != audio) player.audioDelay = audio }
     }
 
     // Track lists are read when a menu opens; while a source is opening they'd wait for it, so they're empty then.
-    override fun audioTracks() = if (opening) emptyList() else player.audioTracks?.map { TrackInfo(it.id, it.name) }.orEmpty()
-    override fun audioTrack() = if (opening) -1 else player.audioTrack
+    // Guarded: a menu or the end check can still ask after release, and libVLC throws then.
+    @Volatile private var released = false
+    override fun audioTracks() = if (opening || released) emptyList() else runCatching { player.audioTracks?.map { TrackInfo(it.id, it.name) } }.getOrNull().orEmpty()
+    override fun audioTrack() = if (opening || released) -1 else runCatching { player.audioTrack }.getOrDefault(-1)
     override fun setAudio(id: Int) = VlcThread.run { player.setAudioTrack(id) }
-    override fun subtitleTracks() = if (opening) emptyList() else player.spuTracks?.map { TrackInfo(it.id, it.name) }.orEmpty()
-    override fun subtitleTrack() = if (opening) -1 else player.spuTrack
+    override fun subtitleTracks() = if (opening || released) emptyList() else runCatching { player.spuTracks?.map { TrackInfo(it.id, it.name) } }.getOrNull().orEmpty()
+    override fun subtitleTrack() = if (opening || released) -1 else runCatching { player.spuTrack }.getOrDefault(-1)
     override fun setSubtitle(id: Int) = VlcThread.run { player.setSpuTrack(id) }
     override fun addSubtitle(uri: Uri) = VlcThread.run { player.addSlave(IMedia.Slave.Type.Subtitle, uri, true) }
 
-    override fun reallyEnded() = !opening && player.playerState == IMedia.State.Ended
+    override fun reallyEnded() = !opening && !released && runCatching { player.playerState == IMedia.State.Ended }.getOrDefault(false)
 
     override fun createView(context: Context): View = VLCVideoLayout(context)
 
@@ -122,7 +130,7 @@ class VlcEngine : PlaybackEngine {
             runCatching { player.attachViews(l, null, true, !hdr) }
         }
         val scale = zoom.scale
-        VlcThread.run { player.videoScale = scale }
+        onMain { player.videoScale = scale }
     }
 
     // Detaching waits for libVLC's lock, which a stuck network read can hold for seconds: never on the main thread
@@ -131,6 +139,7 @@ class VlcEngine : PlaybackEngine {
     override fun detach(view: View) { if (view === layout) { layout = null; val p = player; VlcThread.run { if (layout == null) p.detachViews() } } }
 
     override fun release() {
+        released = true
         listener = null
         player.setEventListener(null)
         // Stopping waits for the network reads to end (seconds on a slow host): off the main thread, and the views

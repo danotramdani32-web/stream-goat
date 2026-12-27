@@ -84,10 +84,16 @@ object YtSession {
         // 30 s already played stays in memory, so stepping back (by hand or after a live stall) plays at once.
         // MeeTube's buffer: starts once half a second is in (stock waited a full second), resumes after 1.5 s (was 2),
         // keeps 50–75 s ahead, and the time targets win over the memory cap.
+        // Capped by memory (as the main player): on a 1 GB TV 75 s of 1080p ahead plus 30 s behind is more than the
+        // app's whole heap. Saver keeps 15–30 s ahead and nothing behind.
+        val saver = io.github.sherazi5110.cloudstream.Memory.saver
+        val heapMb = (Runtime.getRuntime().maxMemory() shr 20).toInt()
+        val capMb = io.github.sherazi5110.cloudstream.Memory.bufferMb.coerceAtMost((heapMb / 4).coerceAtLeast(24))
         val load = androidx.media3.exoplayer.DefaultLoadControl.Builder()
-            .setBufferDurationsMs(50_000, 75_000, 500, 1_500)
-            .setBackBuffer(30_000, true)
-            .setPrioritizeTimeOverSizeThresholds(true).build()
+            .setBufferDurationsMs(if (saver) 15_000 else 50_000, if (saver) 30_000 else 75_000, 500, 1_500)
+            .setBackBuffer(if (saver) 0 else 30_000, true)
+            .setTargetBufferBytes(capMb * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(false).build()
         data = DefaultDataSource.Factory(ctx, http)
         return ExoPlayer.Builder(ctx).setMediaSourceFactory(DefaultMediaSourceFactory(data!!))
             .setLoadControl(load).build().apply {
@@ -242,8 +248,13 @@ object YtSession {
         saveHistory()
         loadJob?.cancel(); ticker?.cancel(); ticker = null
         created?.let { it.stop(); it.clearMediaItems() }
+        // Saver (1–2 GB): the player is let go, with its buffer and decoder; the next video makes a new one.
+        if (io.github.sherazi5110.cloudstream.Memory.saver) { created?.release(); created = null }
         item = null; meta = null; playing = false
     }
+
+    /** The remote's fast-forward / rewind in the pill: [by] ms on, or back. */
+    fun skip(by: Long) { created?.let { p -> p.seekTo((p.currentPosition + by).coerceAtLeast(0).let { t -> if (p.duration > 0) t.coerceAtMost(p.duration) else t }) } }
 
     /** Another video or a song started: this one waits. */
     fun pause() { created?.takeIf { it.isPlaying }?.pause() }
@@ -327,7 +338,7 @@ object YtSession {
         if (subChoice != null) {
             // The captions failed, not the video: carry on without them.
             subChoice = null
-            start(links[linkIndex], emptyList(), at)
+            links.getOrNull(linkIndex)?.let { start(it, emptyList(), at) } ?: run { error = "Couldn't play: ${e.errorCodeName}" }
             App.toast("Captions aren't available for this video")
             return
         }
@@ -397,7 +408,7 @@ object YtSession {
                 withContext(Dispatchers.Main) {
                     if (item?.videoId != id) return@withContext
                     if (more.isEmpty()) { error = "Couldn't play: ${e.errorCodeName}"; return@withContext }
-                    links += more; linkIndex++; start(links[linkIndex], emptyList(), at)
+                    links += more; linkIndex = links.size - more.size; start(links[linkIndex], emptyList(), at)
                 }
             }
             return

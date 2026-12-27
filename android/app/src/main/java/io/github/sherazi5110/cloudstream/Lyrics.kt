@@ -12,6 +12,12 @@ object Lyrics {
 
     private val cache = java.util.concurrent.ConcurrentHashMap<String, List<Line>>()
 
+    /** Lyrics already found for a song (shown at once when the player opens again). */
+    fun cached(url: String): List<Line>? = cache[url]
+
+    /** Screenshot tests: lyrics without the internet. */
+    internal fun putForTests(url: String, lines: List<Line>) { cache[url] = lines }
+
     /** "Song (Official Video) | Film" → "Song". */
     private fun clean(title: String) = title.replace(Regex("\\s*[(\\[][^)\\]]*[)\\]]"), "").substringBefore(" | ").substringBefore(" - Official").trim()
 

@@ -34,7 +34,7 @@ object CrashReport {
             // On the main thread only an extension's coroutine error is let go: it arrives here from the coroutine
             // (the screen's loop keeps running), e.g. SimpCity showing a login window after its screen closed.
             val fromCoroutine = main && Thread.currentThread().stackTrace.any { it.className.startsWith("kotlinx.coroutines.") }
-            val extension = runCatching { if (!main || fromCoroutine) extensionOf(error) else null }.getOrNull()
+            val extension = runCatching { if (!main || fromCoroutine) extensionOf(error) ?: addedCodeOf(error) else null }.getOrNull()
             // The network's own threads: a request that fails inside the phone's TLS library (a TV out of memory for a
             // secure connection, #112) has already been reported to its caller as failed; only that request is lost.
             if (!main && thread.name.startsWith("OkHttp") && generateSequence(error) { it.cause }.any { it is javax.net.ssl.SSLException || it is OutOfMemoryError }) {
@@ -117,6 +117,9 @@ object CrashReport {
     internal fun survivable(e: Throwable): String? {
         val frames = e.stackTrace
         if (frames.take(3).any { it.className.startsWith("org.videolan.libvlc.VideoHelper") }) return "VLC"
+        // An audio device came or went (headphones, HDMI, Bluetooth) just after a VLC player was let go: libVLC's own
+        // callback then finds its player gone ("can't get VLCObject instance"). Nothing is playing in it any more.
+        if (e is IllegalStateException && frames.take(4).any { it.className == "org.videolan.libvlc.MediaPlayer" && it.methodName.contains("AudioOutputDevice") }) return "VLC"
         // Starting a screen that then failed can't be carried on from.
         if (frames.any { it.methodName == "performLaunchActivity" || it.methodName == "handleLaunchActivity" }) return null
         if (e is OutOfMemoryError || e is StackOverflowError) return null
@@ -295,6 +298,18 @@ object CrashReport {
      * The extension whose code is in [error]'s stack, if any: a class there was defined by an extension's class
      * loader. Only then is a background failure kept from closing the app.
      */
+    /**
+     * Code an extension added to the app's own class loader (AniyomiCompat puts its APK there) can't be told apart by
+     * its loader; a native library it then can't find names the extension's folder in the app's files: that's it.
+     */
+    internal fun addedCodeOf(error: Throwable): String? {
+        val files = runCatching { App.context.filesDir.absolutePath }.getOrNull() ?: return null
+        val link = generateSequence(error) { it.cause }.take(8).firstOrNull { it is UnsatisfiedLinkError } ?: return null
+        val message = link.message ?: return null
+        if (!message.contains("$files/")) return null
+        return Regex(Regex.escape(files) + "/([^/\\s\"]+)/").find(message)?.groupValues?.get(1) ?: "An extension"
+    }
+
     private fun extensionOf(error: Throwable): String? {
         val names = generateSequence(error) { it.cause }.take(8)
             .flatMap { it.stackTrace.asSequence() }.map { it.className }.distinct().take(200).toList()

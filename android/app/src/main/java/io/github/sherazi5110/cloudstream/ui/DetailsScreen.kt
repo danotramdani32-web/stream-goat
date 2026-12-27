@@ -4,6 +4,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.FlowRow
@@ -112,7 +113,15 @@ fun DetailsScreen(screen: Screen.Details) {
         else -> Box(Modifier.fillMaxSize()) {
             NetImage(screen.posterUrl, Modifier.fillMaxWidth().height(320.dp))
             Box(Modifier.fillMaxWidth().height(320.dp).background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Palette.background)))
-            BackBar("")
+            // TV: no Back button while it loads. The remote's selection sat on it, so OK pressed twice (once to open the
+            // title, once more as it loaded) went straight back out. The selection waits on the page instead, and
+            // the remote's Back key still leaves.
+            if (!isTv) BackBar("")
+            else {
+                val hold = remember { FocusRequester() }
+                Box(Modifier.fillMaxSize().focusRequester(hold).focusable())
+                LaunchedEffect(Unit) { runCatching { hold.requestFocus() } }
+            }
             Spinner(Modifier.fillMaxSize())
         }
     }
@@ -170,7 +179,13 @@ private fun Details(api: MainAPI, r: LoadResponse) {
     val allWatched = remember(libraryVersion, r) { playables.isNotEmpty() && playables.all { Library.isWatched(api.name, it.data) } }
     val playFocus = remember { FocusRequester() }
     // Opening the page selects Play; coming back to it (Back from the player) selects the episode you played instead.
-    LaunchedEffect(Unit) { if (isTv && !FocusKeeper.returning) runCatching { playFocus.requestFocus() } }
+    // Asked again for a moment: right after loading, Play may not be laid out yet, and the selection stayed elsewhere.
+    LaunchedEffect(Unit) {
+        if (isTv && !FocusKeeper.returning) repeat(4) { i ->
+            if (runCatching { playFocus.requestFocus() }.isSuccess && i > 0) return@LaunchedEffect
+            kotlinx.coroutines.delay(80)
+        }
+    }
     val meta = io.github.sherazi5110.cloudstream.Metadata
     var matchVersion by remember { mutableIntStateOf(0) }
     var matching by remember { mutableStateOf(false) }

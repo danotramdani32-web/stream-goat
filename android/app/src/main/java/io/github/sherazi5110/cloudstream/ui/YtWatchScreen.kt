@@ -90,7 +90,8 @@ fun YtWatchScreen(screen: Screen.YtWatch) {
     // The video plays in the app-wide YouTube player: leaving this page, it carries on in the mini player.
     LaunchedEffect(id) { YtSession.open(item) }
     // TVs have no mini player: leaving the watch page (not for the next video) stops the video.
-    DisposableEffect(Unit) { onDispose { if (isTv && Nav.top !is Screen.YtWatch) YtSession.close() } }
+    // TVs keep playing in the top pill after Back, except in Saver mode (1–2 GB TVs), where leaving stops the video.
+    DisposableEffect(Unit) { onDispose { if (isTv && io.github.sherazi5110.cloudstream.Memory.saver && Nav.top !is Screen.YtWatch) YtSession.close() } }
     val player = YtSession.player
     val meta = YtSession.meta
     val error = YtSession.error

@@ -173,7 +173,10 @@ fun WebPlayerScreen(screen: Screen.WebPlayer) {
             onDispose { created.stopLoading(); created.loadUrl("about:blank"); created.destroy() }
         }
         // While a YouTube channel's page is read for its live video, the page itself stays hidden.
-        AndroidView({ created }, Modifier.fillMaxSize().alpha(if (embed?.kind == "youtube-page" && message != null) 0f else 1f))
+        // Keyed by channel: AndroidView makes its view once, so changing channel kept showing the old, destroyed page.
+        androidx.compose.runtime.key(c.key) {
+            AndroidView({ created }, Modifier.fillMaxSize().alpha(if (embed?.kind == "youtube-page" && message != null) 0f else 1f))
+        }
         // A YouTube channel by name: look for its live video, then switch to the embed player.
         if (embed?.kind == "youtube-page") LaunchedEffect(c.key) {
             val js = "(function(){var a=[location.href];var l=document.querySelector('link[rel=\"canonical\"]');if(l)a.push(l.href);" +

@@ -157,8 +157,11 @@ fun PlayerScreen(screen: Screen.Player) {
     // Next-episode countdown: shown from the credits (or 20 s before the end); seeking back resets it.
     var countdownLeft by remember(c) { mutableIntStateOf(-1) } // -1 = not showing
     var countdownCancelled by remember(c) { mutableStateOf(false) }
-    val countdownAt = c.countdownStart()
-    val inCountdown = Settings.autoPlayNext && !io.github.sherazi5110.cloudstream.player.SleepTimer.atEnd && countdownAt != null && c.started && c.time >= countdownAt && !c.ended
+    // Derived: reading c.time here recomposed the whole player screen at every position update.
+    val inCountdown by remember(c) { androidx.compose.runtime.derivedStateOf {
+        val at = c.countdownStart()
+        Settings.autoPlayNext && !io.github.sherazi5110.cloudstream.player.SleepTimer.atEnd && at != null && c.started && c.time >= at && !c.ended
+    } }
     // Not when the episode ends: a cancelled countdown stays cancelled, so the end goes back instead of playing on.
     LaunchedEffect(inCountdown) { if (!inCountdown && !c.ended) { countdownLeft = -1; countdownCancelled = false } }
     LaunchedEffect(inCountdown, countdownCancelled) {
@@ -204,7 +207,9 @@ fun PlayerScreen(screen: Screen.Player) {
         insets?.hide(WindowInsetsCompat.Type.systemBars())
         val orientation = activity?.requestedOrientation
         io.github.sherazi5110.cloudstream.Music.pauseForVideo()
-        YtSession.pause()
+        io.github.sherazi5110.cloudstream.PodcastPlayer.pause()
+        // Cheap TV boxes have one or two hardware decoders: on Saver the YouTube player gives its up.
+        if (io.github.sherazi5110.cloudstream.Memory.saver) YtSession.close() else YtSession.pause()
         onDispose {
             insets?.show(WindowInsetsCompat.Type.systemBars())
             if (!isTv) activity?.requestedOrientation = orientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -368,7 +373,7 @@ fun PlayerScreen(screen: Screen.Player) {
         if (c.askingEngine && c.current != null) {
             var remember by remember { mutableStateOf(false) }
             val kind = c.sourceKind()
-            SimpleDialog("Play with", { c.chooseEngine(io.github.sherazi5110.cloudstream.player.EngineKind.valueOf(Settings.engineFor(kind.key)), false) }) {
+            SimpleDialog("Play with", { c.chooseEngine(runCatching { io.github.sherazi5110.cloudstream.player.EngineKind.valueOf(Settings.engineFor(kind.key)) }.getOrDefault(io.github.sherazi5110.cloudstream.player.EngineKind.EXO), false) }) {
                 Text(c.current?.name.orEmpty() + " · " + kind.label, style = MaterialTheme.typography.bodySmall, color = Palette.muted)
                 io.github.sherazi5110.cloudstream.player.EngineKind.entries.forEach { k ->
                     val isDefault = Settings.engineFor(kind.key) == k.name
@@ -1009,8 +1014,9 @@ private fun LiveChannelList(list: List<io.github.sherazi5110.cloudstream.LiveTv.
         Column(trap.then(modifier).fillMaxHeight().width(420.dp).background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.88f), Color.Black.copy(alpha = 0.55f))))
             .padding(vertical = 16.dp)) {
             Text("Channels", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+            val keys = remember(list) { uniqueKeys(list) { it.key } }
             LazyColumn(state = state, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                items(list.size, key = { list[it].key }) { i ->
+                items(list.size, key = { keys[it] }) { i ->
                     val ch = list[i]
                     val cur = remember(ch) { io.github.sherazi5110.cloudstream.LiveTv.nowNext(ch, now).first }
                     Row(Modifier.fillMaxWidth().then(if (i == start) Modifier.focusRequester(first) else Modifier)

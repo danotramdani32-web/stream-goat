@@ -1,5 +1,13 @@
 package io.github.sherazi5110.cloudstream.ui
 
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.input.key.key
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import io.github.sherazi5110.cloudstream.Music
 import androidx.compose.ui.input.key.type
 
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -103,7 +111,7 @@ enum class Section(val title: String, val text: String, val icon: ImageVector) {
     APPEARANCE("Appearance", "Theme, accent colour, layout", Icons.Filled.Palette),
     PLAYER("Player", "Sources, quality, subtitles, audio", Icons.Filled.PlayCircle),
     LIVETV("Live TV", "M3U playlists, Xtream Codes, guides", Icons.Filled.LiveTv),
-    MUSIC("Music", "Charts for your country and languages, background play", Icons.Filled.MusicNote),
+    MUSIC("Music", "Playback, sound, sleep timer and charts", Icons.Filled.MusicNote),
     YOUTUBE("YouTube", "Phone or TV look", Icons.Filled.SmartDisplay),
     WETRAKR("WeTrakr sync", "Mark what you watch on WeTrakr", Icons.Filled.Sync),
     TRACKING("Tracking", "AniList, MyAnimeList, Simkl", Icons.Filled.Sync),
@@ -121,7 +129,7 @@ internal val settingsIndex: List<Pair<String, Section>> = listOf(
     Section.APPEARANCE to "Theme|Themes|Background|Wallpaper|Accent colour|Second colour|Effects|Poster size|App language|Language|Logo|Layout|Text size|Home|Hero slider|Tabs|Memory use|Pictures|Dark mode|Tablet layout",
     Section.PLAYER to "When you press Play|Autoplay|Play next episode|Player engine|VLC|ExoPlayer|ExoPlayer add-ons|Buffering|Playback|Skip intro|Skip buttons|Preferred quality|HDR|Wait for sources|Audio language|Subtitles|Subtitle language|Online subtitles|OpenSubtitles|Subtitle style|Subtitle size|Subtitle height|Subtitle colour|Sound|Volume boost|Equalizer|Picture|Rotation|Picture size|Zoom|Fit Fill Stretch",
     Section.LIVETV to "Live TV layout|Add a source|M3U playlist|Xtream Codes|TV guide|EPG|Free channels by country|Live TV options",
-    Section.MUSIC to "Charts|Music country|Music languages|Background play|Music quality|Music setup",
+    Section.MUSIC to "Charts|Music country|Music languages|Background play|Keep music playing|Music quality|Audio quality|Autoplay|Track transition|Fade|Playback speed|Music equalizer|Music volume boost|Sleep timer|Music setup",
     Section.YOUTUBE to "YouTube look|Phone or TV look|Quality on Wi-Fi|Quality on mobile data|YouTube playing|YouTube speed|YouTube sign in",
     Section.WETRAKR to "WeTrakr sync|WeTrakr",
     Section.TRACKING to "Tracking|AniList|MyAnimeList|MAL|Simkl|Trakt",
@@ -572,20 +580,99 @@ private fun PlayerSection() {
     Hint("Debrid services and torrent streaming are in Settings → Metadata & integrations.")
 }
 
-/** Settings → Music: the charts' country and languages, background play, quality, and the setup again. */
+/**
+ * Settings → Music: playback, sound, timer and the charts, each a row whose value changes with ‹ › (← / → on the
+ * remote, or a tap), like a music player's own settings.
+ */
 @Composable
 internal fun MusicSettings() {
-    Heading("Charts")
-    MusicChoices()
-    Heading("Playing")
-    var bg by remember { mutableStateOf(Settings.musicBackground) }
-    SwitchRow("Play in the background", "Music keeps playing after you leave the Music tab (it always does with the screen off). Its notification controls it. Off: leaving Music pauses it.", bg) {
-        bg = it; Settings.musicBackground = it
-    }
+    if (isTv) Text("LEFT / RIGHT TO CHANGE", style = MaterialTheme.typography.labelSmall, color = Palette.muted, letterSpacing = 1.5.sp,
+        modifier = Modifier.padding(bottom = 4.dp))
+    MusicHeading("PLAYBACK")
     var hq by remember { mutableStateOf(Settings.musicHighQuality) }
-    SwitchRow("High quality", "The best sound YouTube has. Off: up to 160 kbps, less data.", hq) { hq = it; Settings.musicHighQuality = it }
+    StepRow("Audio quality", if (hq) "Best available" else "Up to 160 kbps: less data", listOf(true, false), hq, { if (it) "High" else "Normal" }) {
+        hq = it; Settings.musicHighQuality = it
+    }
+    var auto by remember { mutableStateOf(Settings.musicAutoplay) }
+    StepRow("Autoplay", "Starts a radio mix when the queue ends.", listOf(true, false), auto, { if (it) "On" else "Off" }) {
+        auto = it; Settings.musicAutoplay = it
+    }
+    var bg by remember { mutableStateOf(Settings.musicBackground) }
+    Box(Modifier.padding(vertical = 4.dp).background(Palette.pane(0.6f), RoundedCornerShape(16.dp)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+        .padding(start = 14.dp, end = 12.dp, top = 2.dp, bottom = 2.dp)) {
+        SwitchRow("Keep music playing", "Music keeps playing while you use the rest of the app (it always does with the screen off). It pauses when a video starts.", bg) {
+            bg = it; Settings.musicBackground = it
+        }
+    }
+    var fade by remember { mutableStateOf(Settings.musicFade) }
+    StepRow("Track transition", "A fade softens the join between songs.", listOf(0, 2, 4, 6, 8), fade, { if (it == 0) "Off" else "Fade $it s" }) {
+        fade = it; Settings.musicFade = it; Music.applySound()
+    }
+    MusicHeading("SOUND")
+    var speed by remember { mutableStateOf(Settings.musicSpeed) }
+    StepRow("Playback speed", "Lyrics and progress follow the speed.", listOf(0.75f, 0.9f, 1f, 1.1f, 1.25f, 1.5f), speed,
+        { (if (it == it.toInt().toFloat()) it.toInt().toString() else it.toString()) + "×" }) {
+        speed = it; Settings.musicSpeed = it; Music.applySound()
+    }
+    val presets = remember { Music.equalizerPresets }
+    var eq by remember { mutableStateOf(Settings.musicEq) }
+    StepRow("Equalizer", "Applied to the music player.", listOf(-1) + presets.indices, eq, { if (it < 0) "Off" else presets.getOrNull(it) ?: "Off" }) {
+        eq = it; Settings.musicEq = it; Music.applySound()
+    }
+    var boost by remember { mutableStateOf(Settings.musicBoost) }
+    StepRow("Volume boost", "Plays music louder than the system volume allows.", listOf(100, 125, 150, 175, 200), boost, { "$it %" }) {
+        boost = it; Settings.musicBoost = it; Music.applySound()
+    }
+    MusicHeading("TIMER")
+    val left = Music.sleepAt.takeIf { it > 0 }?.let { ((it - System.currentTimeMillis()) / 60_000 + 1).coerceAtLeast(1) }
+    StepRow("Sleep timer", if (left != null) "Pauses in about $left min." else "Pauses the music after the chosen time.",
+        listOf(0, 15, 30, 45, 60, 90), listOf(0, 15, 30, 45, 60, 90).minByOrNull { kotlin.math.abs(it - (left ?: 0)) } ?: 0,
+        { if (it == 0) "Off" else "$it min" }) {
+        Music.sleepAt = if (it == 0) 0 else System.currentTimeMillis() + it * 60_000L
+    }
+    MusicHeading("CHARTS")
+    MusicChoices()
     PillButton("Run the setup again", null, primary = false, compact = true, modifier = Modifier.padding(top = 10.dp)) {
         Settings.musicSetupDone = false; Nav.select(Tab.MUSIC)
+    }
+}
+
+@Composable
+private fun MusicHeading(text: String) = Text(text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Palette.accent,
+    letterSpacing = 1.5.sp, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
+
+/** A setting with a few values: its name and what it does, then ‹ value ›. ← / → (or the arrows) change it; OK goes to the next. */
+@Composable
+internal fun <T> StepRow(title: String, text: String?, values: List<T>, value: T, label: (T) -> String, onChange: (T) -> Unit) {
+    val i = values.indexOf(value).coerceAtLeast(0)
+    fun step(d: Int) { if (values.isNotEmpty()) onChange(values[(i + d).mod(values.size)]) }
+    val shape = RoundedCornerShape(16.dp)
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)
+        .onPreviewKeyEvent { e ->
+            if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when (e.key) {
+                // At either end the key goes on, so ← still reaches what's beside the row.
+                androidx.compose.ui.input.key.Key.DirectionLeft -> if (i > 0) { onChange(values[i - 1]); true } else false
+                androidx.compose.ui.input.key.Key.DirectionRight -> if (i < values.lastIndex) { onChange(values[i + 1]); true } else false
+                else -> false
+            }
+        }
+        .card(shape, focusScale = 1.01f) { step(1) }
+        .background(Palette.pane(0.6f), shape).border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+        .padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            text?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.muted) }
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous", tint = Palette.muted,
+            // Mouse and touch only: the row itself takes the remote (a focusable arrow showed no selection).
+            modifier = Modifier.size(40.dp).clip(CircleShape).focusProperties { canFocus = false }.clickable { step(-1) }.padding(8.dp))
+        Text(label(value), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Palette.accent, maxLines = 1,
+            modifier = Modifier.widthIn(min = 56.dp).background(Palette.accent.copy(alpha = 0.14f), RoundedCornerShape(50))
+                .border(1.dp, Palette.accent.copy(alpha = 0.3f), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next", tint = Palette.muted,
+            modifier = Modifier.size(40.dp).clip(CircleShape).focusProperties { canFocus = false }.clickable { step(1) }.padding(8.dp))
     }
 }
 

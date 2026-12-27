@@ -618,7 +618,7 @@ if __name__ == "__main__":
         bake_rainbow("offline", 640, 149, (320, 317))
     if not only or only == "copy":
         # Into the apps: frames (picture + the circle's and ears' tint layers), the logo layers, the rainbow texture.
-        for dest in ("app/src/main/resources/ui/art", "android/app/src/main/assets/art"):
+        for dest in ("app/src/main/resources/ui/art",):
             d = os.path.join(ROOT, dest)
             shutil.rmtree(d, ignore_errors=True)
             os.makedirs(d)

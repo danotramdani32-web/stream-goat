@@ -86,9 +86,6 @@ object Torrents {
         session = s
     }
 
-    /** The port this device's torrent session listens on (tests seed to it). */
-    internal fun listenPort(): Int = session().swig().listen_port()
-
     /**
      * Starts [uri] (a magnet link, or the address of a .torrent file) and returns the local address the player
      * plays, once the start of the video is there. [onStatus] gets progress while it connects and buffers.
@@ -97,7 +94,10 @@ object Torrents {
         val s = session()
         onStatus(Status("Looking for people sharing it…", 0, 0, 0f))
         val info: TorrentInfo = if (uri.startsWith("magnet:")) {
-            val bytes = s.fetchMagnet(uri, 90, dir) ?: throw IOException("No one is sharing this torrent right now (no peers found in 90 s)")
+            // The session can be stopping (the last torrent was just closed) as this one opens: libtorrent then
+            // answers nothing at once. A new session, then the real wait for peers.
+            val bytes = s.fetchMagnet(uri, 90, dir) ?: session().takeIf { it !== s }?.fetchMagnet(uri, 90, dir)
+                ?: throw IOException("No one is sharing this torrent right now (no peers found in 90 s)")
             TorrentInfo.bdecode(bytes)
         } else {
             val bytes = com.lagradost.cloudstream3.app.baseClient.newCall(okhttp3.Request.Builder().url(uri).build()).execute().use {
@@ -165,7 +165,9 @@ object Torrents {
     @Synchronized private fun stopSession() {
         val s = session ?: return
         session = null
-        Thread { runCatching { s.stop() }; dir.listFiles()?.forEach { it.deleteRecursively() } }.start()
+        // Only what was there when it stopped: a torrent opened meanwhile is downloading into the same folder.
+        val old = dir.listFiles()?.toList().orEmpty()
+        Thread { runCatching { s.stop() }; old.forEach { f -> if (open.values.none { o -> o.path.startsWith(f) }) f.deleteRecursively() } }.start()
     }
 
     private fun param(uri: String, name: String) = params(uri, name).firstOrNull()

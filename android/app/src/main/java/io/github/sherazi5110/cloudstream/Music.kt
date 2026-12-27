@@ -161,11 +161,16 @@ object Music {
             setEventListener { e ->
                 when (e.type) {
                     MediaPlayer.Event.Playing -> {
-                        playing = true; loading = false; MusicService.update()
+                        playing = true; loading = false; MusicService.update(); applySound()
                         if (resumeAt > 0) { val at = resumeAt; resumeAt = 0; runCatching { time = at } }
                     }
                     MediaPlayer.Event.Paused, MediaPlayer.Event.Stopped -> { playing = false; if (current != null) MusicService.update() }
-                    MediaPlayer.Event.TimeChanged -> Music.position = e.timeChanged
+                    MediaPlayer.Event.TimeChanged -> {
+                        // Four updates a second at most: VLC sends many more, and each one redrew the lyrics.
+                        val t = e.timeChanged
+                        if (kotlin.math.abs(t - Music.position) >= 250 || t < Music.position) Music.position = t
+                        onTime(t)
+                    }
                     MediaPlayer.Event.LengthChanged -> Music.length = e.lengthChanged
                     MediaPlayer.Event.EndReached -> App.scope.launch(Dispatchers.Main) { next() }
                     MediaPlayer.Event.EncounteredError -> {
@@ -183,6 +188,37 @@ object Music {
                 }
             }
         }
+    }
+
+    /** The volume last given to the player (fades change it as the song plays). */
+    private var lastVolume = -1
+
+    /** Speed, equalizer and volume from Settings → Music, on the song that just started (and when they change). */
+    fun applySound() {
+        runCatching {
+            player.rate = Settings.musicSpeed
+            val eq = Settings.musicEq
+            player.setEqualizer(if (eq >= 0 && eq < MediaPlayer.Equalizer.getPresetCount()) MediaPlayer.Equalizer.createFromPreset(eq) else null)
+            lastVolume = -1; onTime(position)
+        }
+    }
+
+    /** libVLC's equalizer presets (Flat, Classical, Club, Dance…), for Settings → Music. */
+    val equalizerPresets: List<String> get() = runCatching { (0 until MediaPlayer.Equalizer.getPresetCount()).map { MediaPlayer.Equalizer.getPresetName(it) } }.getOrDefault(emptyList())
+
+    /** When the sleep timer pauses the music (System.currentTimeMillis()), or 0. */
+    var sleepAt by mutableLongStateOf(0L)
+
+    /** Every few hundred ms while playing: the fade in and out, and the sleep timer. */
+    private fun onTime(ms: Long) {
+        if (sleepAt > 0 && System.currentTimeMillis() >= sleepAt) {
+            sleepAt = 0; App.scope.launch(Dispatchers.Main) { pauseForLeaving(); App.toast("Sleep timer: music paused") }
+            return
+        }
+        val fade = Settings.musicFade * 1000f
+        val f = if (fade <= 0f) 1f else minOf(1f, ms / fade, if (length > 0) (length - ms) / fade else 1f).coerceIn(0.05f, 1f)
+        val volume = (Settings.musicBoost * f).toInt().coerceIn(0, 200)
+        if (volume != lastVolume) { lastVolume = volume; runCatching { player.volume = volume } }
     }
 
     /** YouTube Music songs for [query] (falls back to all of YouTube when Music has nothing). */
@@ -336,7 +372,7 @@ object Music {
         position = p.number("position"); length = t.seconds * 1000
         resumeAt = position
     }
-    fun seekTo(ms: Long) { player.time = ms }
+    fun seekTo(ms: Long) { runCatching { player.time = ms } }
     /** The next song in the list; at the end, carries on with a suggestion (like YouTube Music's autoplay). */
     /** Songs after the current one. */
     val upNext: List<Track> get() = queue.drop(queue.indexOf(current) + 1)
@@ -363,14 +399,22 @@ object Music {
         if (shuffle && queue.size > 1) { queue.filter { it != current }.randomOrNull()?.let { play(it, queue); return } }
         queue.getOrNull(i + 1)?.let { play(it, queue); return }
         if (repeat == 1 && queue.isNotEmpty()) { play(queue.first(), queue); return }
+        // Autoplay off (Settings → Music): the music stops at the end of the queue.
+        if (!Settings.musicAutoplay) { playing = false; return }
         val more = suggestions.filter { s -> queue.none { it.url == s.url } }
         more.firstOrNull()?.let { play(it, queue + more) } ?: run { playing = false }
     }
     fun previous() { val i = queue.indexOf(current); if (position > 3000 || i <= 0) seekTo(0) else play(queue[i - 1], queue) }
     fun stop() { savePlace(); player.stop(); current = null; playing = false; MusicService.update() }
 
+    /** Screenshot tests: a song playing and YouTube Music's Home, without the internet. */
+    internal fun showForTests(now: Track?, list: List<Track>, at: Long, quick: List<Track>, shelves: List<io.github.sherazi5110.cloudstream.yt.YtMusic.Shelf>) {
+        current = now; queue = list; position = at; length = (now?.seconds ?: 0) * 1000; playing = now != null
+        ytmQuick = quick; ytmShelves = shelves
+    }
+
     /** Leaving Music (background play off): pauses and keeps the song, to continue when you come back. */
-    fun pauseForLeaving() { if (player.isPlaying) player.pause(); savePlace(); MusicService.update() }
+    fun pauseForLeaving() { runCatching { if (player.isPlaying) player.pause() }; savePlace(); MusicService.update() }
     /** Videos take over the sound: music pauses when a video starts. */
-    fun pauseForVideo() { if (playing) player.pause() }
+    fun pauseForVideo() { if (playing) runCatching { player.pause() } }
 }

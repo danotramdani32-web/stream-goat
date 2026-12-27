@@ -192,7 +192,8 @@ class ExoEngine(context: Context) : PlaybackEngine {
             if (r.live) androidx.media3.common.util.Util.getCurrentDisplayModeSize(appContext).let { setMaxVideoSize(maxOf(it.x, it.y), minOf(it.x, it.y)) }
             else clearVideoSizeConstraints()
         }.build()
-        val data = dataSourceFactory(r.headers)
+        // Films and episodes: a playlist without its end marker gets one (NetMirror stopped after a few minutes).
+        val data: androidx.media3.datasource.DataSource.Factory = dataSourceFactory(r.headers).let { if (r.live) it else VodPlaylistDataSource.Factory(it) }
         // libass: ASS/SSA in MKV files and subtitle files go to its parser (other subtitles as before).
         val factory = if (ass != null && assParsers != null) {
             val extractors = androidx.media3.extractor.DefaultExtractorsFactory()

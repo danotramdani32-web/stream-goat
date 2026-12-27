@@ -1,5 +1,12 @@
 package io.github.sherazi5110.cloudstream.ui
 
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyListScope
 import android.annotation.SuppressLint
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -71,12 +78,43 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 
 /** What the Sports tab shows; kept while the app runs, so coming back to the tab is instant. */
+/** The leagues and teams you follow (kept on this device): their matches come first in the Sports tab. */
+internal object SportsFavourites {
+    private val prefs get() = App.context.getSharedPreferences("sports_favourites", 0)
+    var leagues by mutableStateOf(runCatching { prefs.getStringSet("leagues", null)?.toSet() }.getOrNull() ?: emptySet())
+        private set
+    var teams by mutableStateOf(runCatching { prefs.getStringSet("teams", null)?.toSet() }.getOrNull() ?: emptySet())
+        private set
+    fun isLeague(id: String) = id in leagues
+    fun isTeam(name: String) = name in teams
+    fun toggleLeague(id: String, name: String) {
+        leagues = if (id in leagues) leagues - id else leagues + id
+        runCatching { prefs.edit().putStringSet("leagues", leagues).apply() }
+        App.toast(if (id in leagues) "Following $name" else "Stopped following $name")
+    }
+    fun toggleTeam(name: String) {
+        teams = if (name in teams) teams - name else teams + name
+        runCatching { prefs.edit().putStringSet("teams", teams).apply() }
+        App.toast(if (name in teams) "Following $name" else "Stopped following $name")
+    }
+    /** Screenshot tests: followed leagues and teams without saving them. */
+    internal fun setForTests(l: Set<String>, t: Set<String>) { leagues = l; teams = t }
+}
+
+/** The key a league is followed by: ESPN's id when known, else its name. */
+private val Sports.Match.leagueKey get() = leagueId ?: league
+
 private object SportsState {
     var matches by mutableStateOf<List<Sports.Match>>(emptyList())
     var loadedAt = 0L
     var loading by mutableStateOf(false)
     var failed by mutableStateOf(false)
     var filter by mutableStateOf("All")
+    /** One league picked (from your leagues or a search): only its matches show. */
+    var league by mutableStateOf<Pair<String, String>?>(null)   // key to name
+    /** What's typed in the search box: leagues, teams and their matches. */
+    var query by mutableStateOf("")
+    var browsing by mutableStateOf(false)
     val news = mutableStateListOf<Sports.News>()
     var newsFor: String? = null
     var newsAt = 0L
@@ -110,25 +148,31 @@ fun SportsScreen() {
     val s = SportsState
     val scope = rememberCoroutineScope()
     // Scores refresh every 30 seconds while the tab is open.
+    // Only while the app is on screen (it kept fetching some fifty feeds every 30 s in the background).
+    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(Unit) {
-        while (true) {
-            if (System.currentTimeMillis() - s.loadedAt > 25_000L) s.refresh()
-            delay(30_000L)
+        life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                if (System.currentTimeMillis() - s.loadedAt > 25_000L) s.refresh()
+                delay(if (io.github.sherazi5110.cloudstream.Memory.saver) 60_000L else 30_000L)
+            }
         }
     }
     LaunchedEffect(s.filter) { s.loadNews() }
 
-    val all = s.matches.filter { s.filter == "All" || it.group == s.filter }
-    val live = all.filter { it.live }.sortedBy { it.start }
-    val now = System.currentTimeMillis()
-    val upcoming = all.filter { it.upcoming && it.start > now - 3 * 3600_000L }.sortedBy { it.start }
-    val results = all.filter { it.finished }.sortedByDescending { it.start }
+    val favLeagues = SportsFavourites.leagues
+    val favTeams = SportsFavourites.teams
+    // Remembered: typing in the search box recomposes the screen, and these went through every match each time.
+    val all = remember(s.matches, s.filter, s.league) { s.matches.filter { (s.filter == "All" || it.group == s.filter) && (s.league == null || it.leagueKey == s.league!!.first) } }
+    val live = remember(all) { all.filter { it.live }.sortedBy { it.start } }
+    val upcoming = remember(all) { val now = System.currentTimeMillis(); all.filter { it.upcoming && it.start > now - 3 * 3600_000L }.sortedBy { it.start } }
+    val results = remember(all) { all.filter { it.finished }.sortedByDescending { it.start } }
     val edge = if (isWide) 28.dp else 14.dp
     val cardWidth = if (isWide) 420.dp else 320.dp
     val zone = java.time.ZoneId.systemDefault()
     // The schedule's day (the week strip), today at first.
     var day by remember { mutableStateOf(java.time.LocalDate.now(zone)) }
-    val dayMatches = all.filter { java.time.Instant.ofEpochMilli(it.start).atZone(zone).toLocalDate() == day }.sortedBy { it.start }
+    val dayMatches = remember(all, day) { all.filter { java.time.Instant.ofEpochMilli(it.start).atZone(zone).toLocalDate() == day }.sortedBy { it.start } }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp + LocalBottomInset.current)) {
         item(key = "top") {
@@ -145,8 +189,45 @@ fun SportsScreen() {
                 LazyRow(contentPadding = PaddingValues(horizontal = edge, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(listOf("All") + Sports.groups) { g ->
                         val count = if (g == "All") s.matches.count { it.live } else s.matches.count { it.live && it.group == g }
-                        SportCard(g, count, g == s.filter) { s.filter = g }
+                        SportCard(g, count, g == s.filter) { s.filter = g; s.league = null }
                     }
+                }
+                // Search leagues and teams; All leagues lists every one, to follow.
+                Row(Modifier.fillMaxWidth().padding(horizontal = edge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    androidx.compose.material3.OutlinedTextField(s.query, { s.query = it }, singleLine = true,
+                        placeholder = { Text("Search leagues and teams", maxLines = 1) },
+                        leadingIcon = { androidx.compose.material3.Icon(Icons.Filled.Search, null) },
+                        trailingIcon = if (s.query.isNotEmpty()) ({ IconAction(Icons.Filled.Close, "Clear") { s.query = "" } }) else null,
+                        shape = RoundedCornerShape(50),
+                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Palette.pane(0.6f), focusedContainerColor = Palette.surface,
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.12f), focusedBorderColor = Palette.accent),
+                        modifier = Modifier.weight(1f).widthIn(max = 640.dp).tvKeyboard().dpadLeaves())
+                    if (isWide) PillButton("All leagues", Icons.Filled.Stadium, primary = false, compact = true) { s.browsing = true }
+                    else RoundButton(Icons.Filled.Stadium, "All leagues", size = 48.dp) { s.browsing = true }
+                }
+                // Your leagues (and the one picked): tap to see only its matches.
+                val picked = s.league
+                val chips = (favLeagues.map { id -> id to leagueName(id, s.matches) } + listOfNotNull(picked)).distinctBy { it.first }
+                if (chips.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = edge, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item { Chip("All leagues", picked == null, compact = true) { s.league = null } }
+                    items(chips, key = { "lc|" + it.first }) { (id, name) ->
+                        Chip((if (id in favLeagues) "★ " else "") + name, picked?.first == id, compact = true) { s.league = if (picked?.first == id) null else id to name }
+                    }
+                }
+            }
+        }
+        if (s.query.isNotBlank()) {
+            searchResults(s.query.trim(), s.matches, edge)
+            return@LazyColumn
+        }
+        // Your teams: their live, next and last matches first.
+        val teamMatches = all.filter { m -> m.sides.any { it.name in favTeams } }
+            .sortedWith(compareBy<Sports.Match>({ if (it.live) 0 else if (it.upcoming) 1 else 2 }, { if (it.finished) -it.start else it.start }))
+        if (teamMatches.isNotEmpty()) item(key = "teams") {
+            Column {
+                SectionTitle("Your teams", Modifier.padding(horizontal = edge, vertical = 4.dp))
+                LazyRow(contentPadding = PaddingValues(horizontal = edge, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(teamMatches.take(20), key = { "t|" + it.id }) { m -> ScoreCard(m, Modifier.width(cardWidth)) { s.openMatch = m } }
                 }
             }
         }
@@ -170,10 +251,11 @@ fun SportsScreen() {
                 if (dayMatches.isEmpty()) Text("No matches on this day.", color = Palette.muted, modifier = Modifier.padding(top = 14.dp))
             }
         }
-        // The day's matches, a list per league.
-        dayMatches.groupBy { it.league }.entries.take(40).forEach { (league, list) ->
-            item(key = "league|$league") { LeagueList(league, list, Modifier.padding(horizontal = edge, vertical = 6.dp)) }
-        }
+        // The day's matches, a list per league: the leagues you follow first.
+        dayMatches.groupBy { it.league }.entries.sortedBy { (_, list) -> if (list.first().leagueKey in favLeagues || list.any { m -> m.sides.any { it.name in favTeams } }) 0 else 1 }
+            .take(60).forEach { (league, list) ->
+                item(key = "league|$league") { LeagueList(league, list, Modifier.padding(horizontal = edge, vertical = 6.dp)) }
+            }
         if (results.isNotEmpty() && dayMatches.none { it.finished }) item(key = "res") {
             Column(Modifier.padding(top = 18.dp)) {
                 SectionTitle("Results (${results.size})", Modifier.padding(horizontal = edge))
@@ -193,6 +275,7 @@ fun SportsScreen() {
     }
 
     s.openMatch?.let { m -> MatchDialog(m) { s.openMatch = null } }
+    if (s.browsing) LeaguesDialog(s.matches) { s.browsing = false }
     s.reading?.let { (title, url) -> ReaderDialog(title, url) { s.reading = null } }
 }
 
@@ -368,7 +451,11 @@ private fun LeagueList(league: String, list: List<Sports.Match>, modifier: Modif
     val shape = RoundedCornerShape(22.dp)
     Column(modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(Palette.surface, sportColors(list.first().group)[1], 0.22f), Palette.surface)), shape)
         .padding(14.dp)) {
-        Text(league, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 2.dp)) {
+            Text(league, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            val key = list.first().leagueKey
+            FollowStar(SportsFavourites.isLeague(key), "Follow $league") { SportsFavourites.toggleLeague(key, league) }
+        }
         list.forEach { m ->
             Row(Modifier.fillMaxWidth().card(RoundedCornerShape(14.dp), focusScale = 1.02f) { SportsState.openMatch = m }.padding(vertical = 8.dp, horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -376,7 +463,8 @@ private fun LeagueList(league: String, list: List<Sports.Match>, modifier: Modif
                     Crest(m.sides[0], 34.dp)
                     Text("vs", style = MaterialTheme.typography.labelSmall, color = Palette.muted, modifier = Modifier.padding(horizontal = 8.dp))
                     Crest(m.sides[1], 34.dp)
-                    Text("${m.sides[0].name}  ·  ${m.sides[1].name}", style = MaterialTheme.typography.bodyMedium, color = Palette.text, maxLines = 1,
+                    val favs = SportsFavourites.teams
+                    Text(m.sides.take(2).joinToString("  ·  ") { (if (it.name in favs) "★ " else "") + it.name }, style = MaterialTheme.typography.bodyMedium, color = Palette.text, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 12.dp))
                 } else Text(m.title, style = MaterialTheme.typography.bodyMedium, color = Palette.text, maxLines = 1, modifier = Modifier.weight(1f))
                 val right = when {
@@ -424,6 +512,16 @@ private fun MatchDialog(m: Sports.Match, onClose: () -> Unit) {
         PillButton("Watch", Icons.Filled.LiveTv, primary = false, compact = true) { watching = true }
     }) {
         Text(m.title, style = MaterialTheme.typography.bodyMedium, color = Palette.muted)
+        Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            m.sides.filter { it.name.isNotBlank() }.take(2).forEach { side ->
+                val on = SportsFavourites.isTeam(side.name)
+                Chip(if (on) "★ Following ${side.short.ifBlank { side.name }}" else "☆ Follow ${side.name}", on, compact = true) { SportsFavourites.toggleTeam(side.name) }
+            }
+            if (m.leagueKey.isNotBlank()) {
+                val on = SportsFavourites.isLeague(m.leagueKey)
+                Chip(if (on) "★ ${m.league}" else "☆ Follow ${m.league}", on, compact = true) { SportsFavourites.toggleLeague(m.leagueKey, m.league) }
+            }
+        }
         Spacer(Modifier.height(12.dp))
         ScoreCard(m, Modifier.fillMaxWidth(), events)
         events.forEach { e ->
@@ -591,4 +689,94 @@ private fun WatchRow(title: String, subtitle: String, onClick: () -> Unit) {
             if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Palette.muted, maxLines = 1)
         }
     }
+}
+
+/** A league's name: from today's matches, else the tab's list of leagues. */
+private fun leagueName(key: String, matches: List<Sports.Match>): String =
+    matches.firstOrNull { it.leagueKey == key }?.league ?: Sports.knownLeagues.firstOrNull { it.id == key }?.name ?: key
+
+/** ☆ / ★: follow or stop following. */
+@Composable
+private fun FollowStar(on: Boolean, label: String, onClick: () -> Unit) {
+    androidx.compose.material3.Icon(if (on) Icons.Filled.Star else Icons.Filled.StarBorder, label, tint = if (on) Palette.accent else Palette.muted,
+        modifier = Modifier.size(40.dp).card(CircleShape, onClick = onClick).padding(8.dp))
+}
+
+/** What the search finds: leagues (to follow or open), teams (to follow) and their matches. */
+private fun LazyListScope.searchResults(q: String, matches: List<Sports.Match>, edge: androidx.compose.ui.unit.Dp) {
+    val leagues = (matches.map { Sports.League(it.leagueKey, it.league, it.group) } + Sports.knownLeagues).distinctBy { it.id }
+        .filter { it.name.contains(q, true) || it.group.contains(q, true) }.sortedBy { !it.name.startsWith(q, true) }.take(20)
+    val teams = matches.flatMap { m -> m.sides.map { it to m } }.filter { (side, _) -> side.name.contains(q, true) || side.short.equals(q, true) }
+        .distinctBy { it.first.name }.take(20)
+    val found = matches.filter { m -> m.league.contains(q, true) || m.sides.any { it.name.contains(q, true) || it.short.equals(q, true) } }
+        .sortedWith(compareBy<Sports.Match>({ if (it.live) 0 else if (it.upcoming) 1 else 2 }, { it.start }))
+    if (leagues.isEmpty() && teams.isEmpty()) {
+        item(key = "nothing") { Text("No league or team called \"$q\" today.", color = Palette.muted, modifier = Modifier.padding(horizontal = edge, vertical = 16.dp)) }
+        return
+    }
+    if (leagues.isNotEmpty()) {
+        item(key = "sl") { SectionTitle("Leagues", Modifier.padding(start = edge, end = edge, top = 12.dp)) }
+        items(leagues, key = { "sl|" + it.id }) { l ->
+            ResultRow(l.name, l.group + (matches.count { it.leagueKey == l.id }.takeIf { it > 0 }?.let { " · $it matches" } ?: ""),
+                SportsFavourites.isLeague(l.id), Modifier.padding(horizontal = edge), onStar = { SportsFavourites.toggleLeague(l.id, l.name) }) {
+                SportsState.league = l.id to l.name; SportsState.filter = "All"; SportsState.query = ""
+            }
+        }
+    }
+    if (teams.isNotEmpty()) {
+        item(key = "st") { SectionTitle("Teams", Modifier.padding(start = edge, end = edge, top = 16.dp)) }
+        items(teams, key = { "st|" + it.first.name }) { (side, m) ->
+            ResultRow(side.name, m.league, SportsFavourites.isTeam(side.name), Modifier.padding(horizontal = edge), crest = side,
+                onStar = { SportsFavourites.toggleTeam(side.name) }) { SportsState.openMatch = m }
+        }
+    }
+    if (found.isNotEmpty()) {
+        item(key = "sm") { SectionTitle("Matches", Modifier.padding(start = edge, end = edge, top = 16.dp)) }
+        found.groupBy { it.league }.entries.take(20).forEach { (league, list) ->
+            item(key = "sm|$league") { LeagueList(league, list, Modifier.padding(horizontal = edge, vertical = 6.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun ResultRow(title: String, subtitle: String, starred: Boolean, modifier: Modifier, crest: Sports.Side? = null, onStar: () -> Unit, onClick: () -> Unit) {
+    ActionRow(onClick = onClick, modifier = modifier.fillMaxWidth().padding(vertical = 3.dp), shape = RoundedCornerShape(16.dp),
+        background = Palette.pane(0.55f), padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        actions = { FollowStar(starred, if (starred) "Stop following" else "Follow", onStar) }) {
+        if (crest != null) { Crest(crest, 34.dp); Spacer(Modifier.width(12.dp)) }
+        else Box(Modifier.size(34.dp).background(Palette.accent.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Icon(Icons.Filled.Stadium, null, tint = Palette.accent, modifier = Modifier.size(18.dp))
+        }.also { Spacer(Modifier.width(12.dp)) }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Every league, by sport, to follow (★) or open. */
+@Composable
+private fun LeaguesDialog(matches: List<Sports.Match>, onClose: () -> Unit) {
+    val all = (Sports.knownLeagues + matches.map { Sports.League(it.leagueKey, it.league, it.group) }).distinctBy { it.id }
+    SimpleDialog("All leagues", onClose, confirm = "Done", onConfirm = onClose) {
+        Text("★ a league to follow it: its matches come first, and it gets a chip to show only its matches.", style = MaterialTheme.typography.bodySmall,
+            color = Palette.muted, modifier = Modifier.padding(bottom = 8.dp))
+        Sports.groups.forEach { g ->
+            val list = all.filter { it.group == g }.sortedBy { it.name }
+            if (list.isEmpty()) return@forEach
+            Text(g, style = MaterialTheme.typography.titleSmall, color = Palette.accent, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+            list.forEach { l ->
+                ResultRow(l.name, matches.count { it.leagueKey == l.id }.let { if (it > 0) "$it matches today" else "No matches today" },
+                    SportsFavourites.isLeague(l.id), Modifier, onStar = { SportsFavourites.toggleLeague(l.id, l.name) }) {
+                    SportsState.league = l.id to l.name; SportsState.filter = "All"; onClose()
+                }
+            }
+        }
+    }
+}
+
+/** Screenshot tests: today's matches without loading them. */
+internal fun sportsForTests(matches: List<Sports.Match>, query: String = "") {
+    SportsState.matches = matches; SportsState.loadedAt = Long.MAX_VALUE / 2
+    SportsState.newsFor = "All"; SportsState.newsAt = Long.MAX_VALUE / 2; SportsState.query = query
 }

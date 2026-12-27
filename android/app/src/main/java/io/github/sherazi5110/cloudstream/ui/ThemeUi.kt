@@ -197,8 +197,10 @@ object ArtworkColour {
 
     fun of(key: String, image: coil3.Image): Color? = cache[key]?.let { Color(it) } ?: runCatching {
         val bmp = (image as? coil3.BitmapImage)?.bitmap ?: return null
-        val small = android.graphics.Bitmap.createScaledBitmap(bmp.copy(android.graphics.Bitmap.Config.ARGB_8888, false), 32, 32, true)
+        // Scaled straight from the picture (a full ARGB copy of a backdrop was ~8 MB, never freed).
+        val small = android.graphics.Bitmap.createScaledBitmap(bmp, 32, 32, true)
         val px = IntArray(32 * 32).also { small.getPixels(it, 0, 32, 0, 0, 32, 32) }
+        if (small !== bmp) small.recycle()
         vivid(px)?.also { cache[key] = it }?.let { Color(it) }
     }.getOrNull()
 
