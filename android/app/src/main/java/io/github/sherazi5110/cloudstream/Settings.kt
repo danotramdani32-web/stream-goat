@@ -340,6 +340,11 @@ object Settings {
         get() = string("player_orientation", "VIDEO")
         set(v) = put("player_orientation", v)
 
+    /** When the weekly donation reminder last showed (ms); 0 = never (it waits a week from the first start). */
+    var donatePromptAt: Long
+        get() = string("donate_prompt_at", "0").toLongOrNull() ?: 0L
+        set(v) = put("donate_prompt_at", v)
+
     /** Memory use: "" = Automatic (by the device's RAM), or SAVER / BALANCED / PERFORMANCE. Applies fully after a restart. */
     var memoryMode: String
         get() = string("memory_mode", "")

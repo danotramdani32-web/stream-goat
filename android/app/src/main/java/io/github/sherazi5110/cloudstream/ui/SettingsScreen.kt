@@ -1055,7 +1055,7 @@ private fun AboutSection() {
     Hint("Profile avatars from DiceBear (dicebear.com): Adventurer and Lorelei by Lisa Wischofsky, Big Smile by Ashley Seo, Micah by Micah Lanier, Personas by Draftbit (CC BY 4.0; Lorelei CC0), Notionists by Zoish (CC0), Avataaars by Pablo Stanley (free for any use).")
 }
 
-private const val PAYPAL_URL = "https://www.paypal.com/qrcodes/p2pqrc/NA5XLSRVHXYHS"
+internal const val PAYPAL_URL = "https://www.paypal.com/qrcodes/p2pqrc/NA5XLSRVHXYHS"
 private const val TELEGRAM_URL = "https://t.me/+dZfZN0ta25lkZjU1"
 
 /** A link as a QR code to scan with a phone, with its name under it; selecting it opens the link here. */
