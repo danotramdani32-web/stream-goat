@@ -166,9 +166,12 @@ fun SourcesPanel(all: List<ExtractorLink>, currentUrl: String?, searching: Boole
     LaunchedEffect(rows.size) {
         io.github.sherazi5110.cloudstream.Ping.start(rows.map { r ->
             r.link.url to (r.link.headers + listOfNotNull(r.link.referer.takeIf { it.isNotBlank() }?.let { "Referer" to it }))
-        })
+        }, limit = 200)
     }
+    // "Fastest first": by ping, as the stream apps do; off, the usual ranking (quality, your languages…).
+    var fastest by remember { mutableStateOf(false) }
     val shown = rows.filter { r -> picked.all { it in r.tags } && SourceFilters.matches(r.text, query) }
+        .let { l -> if (fastest) l.sortedBy { io.github.sherazi5110.cloudstream.Ping.order(it.link.url) } else l }
     val first = remember { FocusRequester() }   // where the remote starts: the source playing now, else the top one
     val top = remember { FocusRequester() }     // the top source (↓ from the search box and the chips)
     val close = remember { FocusRequester() }
@@ -210,9 +213,17 @@ fun SourcesPanel(all: List<ExtractorLink>, currentUrl: String?, searching: Boole
                 colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Palette.surfaceHigh, focusedContainerColor = Palette.surfaceHigh,
                     unfocusedBorderColor = Color.Transparent, focusedBorderColor = Palette.accent),
                 modifier = Modifier.tvKeyboard().fillMaxWidth().padding(top = 8.dp).focusRequester(searchFocus)
-                    .focusProperties { down = if (chips.isNotEmpty()) chipsFocus else top })
-            if (chips.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 10.dp),
+                    .focusProperties { down = chipsFocus })
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 10.dp),
                 modifier = Modifier.focusRequester(chipsFocus).focusProperties { up = searchFocus; down = top }.focusGroup()) {
+                item(key = "\u0000fastest") { Chip("⚡ Fastest first", fastest) { fastest = !fastest } }
+                item(key = "\u0000ping") {
+                    Chip("↻ Ping again", false) {
+                        io.github.sherazi5110.cloudstream.Ping.start(rows.map { r ->
+                            r.link.url to (r.link.headers + listOfNotNull(r.link.referer.takeIf { it.isNotBlank() }?.let { "Referer" to it }))
+                        }, force = true, limit = 200)
+                    }
+                }
                 // Keyed by name: chips arriving with new sources don't change the one you're on.
                 items(chips, key = { it }) { tag ->
                     val on = tag in picked
@@ -233,7 +244,7 @@ fun SourcesPanel(all: List<ExtractorLink>, currentUrl: String?, searching: Boole
                     val playing = r.link.url == currentUrl
                     Row(Modifier.fillMaxWidth()
                         .then(if (i == startIndex) Modifier.focusRequester(first) else Modifier)
-                        .then(if (i == 0) Modifier.focusRequester(top).focusProperties { up = if (chips.isNotEmpty()) chipsFocus else searchFocus } else Modifier)
+                        .then(if (i == 0) Modifier.focusRequester(top).focusProperties { up = chipsFocus } else Modifier)
                         .card(RoundedCornerShape(12.dp), focusScale = 1.01f) { onPick(r.link); onClose() }
                         .background(if (playing) Palette.accent.copy(alpha = 0.18f) else Palette.surfaceHigh, RoundedCornerShape(12.dp))
                         .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {

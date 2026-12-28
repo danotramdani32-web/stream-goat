@@ -236,6 +236,8 @@ private fun SourceList(state: HomeState, onClose: () -> Unit) {
     val start = state.providers.indexOfFirst { it == state.api }.coerceAtLeast(0)
     val list = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (start - 2).coerceAtLeast(0))
     val current = remember { androidx.compose.ui.focus.FocusRequester() }
+    // Each extension's site is pinged when the list opens (results last 5 minutes).
+    LaunchedEffect(state.providers.size) { io.github.sherazi5110.cloudstream.Ping.start(state.providers.map { it.mainUrl to emptyMap() }, limit = 300) }
     androidx.compose.ui.window.Dialog(onClose) {
         DialogGlass()
         Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().heightIn(max = 560.dp)
@@ -271,6 +273,7 @@ private fun SourceList(state: HomeState, onClose: () -> Unit) {
                         Text(api.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(start = 10.dp).weight(1f).heightIn(min = 44.dp).wrapContentHeight(Alignment.CenterVertically))
                         if (pinned) Icon(Icons.Filled.Star, "Pinned", tint = Palette.accent, modifier = Modifier.padding(start = 10.dp).size(18.dp))
+                        PingBadge(io.github.sherazi5110.cloudstream.Ping.results[api.mainUrl], Modifier.padding(start = 8.dp))
                     }
                 }
             }

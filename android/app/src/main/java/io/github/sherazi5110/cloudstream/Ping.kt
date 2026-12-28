@@ -38,7 +38,8 @@ object Ping {
             .distinctBy { it.first }.filter { force || !fresh(it.first) }.take(limit).forEach { (url, headers) ->
                 if (results[url] == Running) return@forEach
                 results[url] = Running; at[url] = System.currentTimeMillis()
-                App.scope.launch { results[url] = gate.withPermit { measure(url, headers) }; at[url] = System.currentTimeMillis() }
+                // The result goes in on the main thread: the lists read the map while drawing.
+                App.scope.launch(Dispatchers.Main) { results[url] = gate.withPermit { measure(url, headers) }; at[url] = System.currentTimeMillis() }
             }
     }
 
@@ -49,6 +50,13 @@ object Ping {
             val t0 = System.nanoTime()
             client.newCall(b.build()).execute().use { r -> Answered((System.nanoTime() - t0) / 1_000_000, r.code) }
         }.getOrDefault(NoAnswer)
+    }
+
+    /** For "Fastest first": answered ones by time, then not yet measured, then those that didn't answer. */
+    fun order(url: String): Long = when (val r = results[url]) {
+        is Answered -> r.ms
+        NoAnswer -> Long.MAX_VALUE
+        else -> Long.MAX_VALUE - 1
     }
 
     /** "120 ms", "No answer", or null while not measured. */
