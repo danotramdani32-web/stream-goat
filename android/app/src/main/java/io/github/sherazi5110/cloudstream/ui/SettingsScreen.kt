@@ -119,7 +119,7 @@ enum class Section(val title: String, val text: String, val icon: ImageVector) {
     METADATA("Metadata & integrations", "TMDB, IMDb ratings, AniList, debrid, torrents", Icons.Filled.Star),
     NETWORK("Network", "DNS over HTTPS, cookies", Icons.Filled.Public),
     LOGS("App logs", "What the app recorded, to copy or share", Icons.Filled.BugReport),
-    ABOUT("About", "Version, source code", Icons.Filled.Info),
+    ABOUT("About", "Version, donate, Telegram", Icons.Filled.Info),
 }
 
 /** What Settings search finds: each setting's name (and words people may type for it) → its section. */
@@ -1031,6 +1031,12 @@ private fun AboutSection() {
     PillButton("Join us on Reddit (r/StreamGoatplayer)", null, primary = false, compact = true, modifier = Modifier.padding(top = 8.dp)) {
         com.lagradost.cloudstream3.CloudStreamApp.openBrowser("https://www.reddit.com/r/StreamGoatplayer/", context.findActivity())
     }
+    // Scan with a phone (on a TV there's no PayPal or Telegram app); tap or OK opens the link on this device.
+    androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 16.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        QrCard("Donate with PayPal", "Support Stream Goat", PAYPAL_URL)
+        QrCard("Join us on Telegram", "News, test builds and help", TELEGRAM_URL)
+    }
     // A problem without a crash: GitHub's new-issue page with the device and version filled in (a QR code on TVs).
     PillButton("Report a glitch or problem", null, primary = false, compact = true, modifier = Modifier.padding(top = 8.dp)) {
         // From Settings there's no screen to picture: the last steps say where it happened.
@@ -1047,6 +1053,25 @@ private fun AboutSection() {
     }
     Hint("GPL-3.0. Extensions and their content come from third parties; this app hosts nothing.")
     Hint("Profile avatars from DiceBear (dicebear.com): Adventurer and Lorelei by Lisa Wischofsky, Big Smile by Ashley Seo, Micah by Micah Lanier, Personas by Draftbit (CC BY 4.0; Lorelei CC0), Notionists by Zoish (CC0), Avataaars by Pablo Stanley (free for any use).")
+}
+
+private const val PAYPAL_URL = "https://www.paypal.com/qrcodes/p2pqrc/NA5XLSRVHXYHS"
+private const val TELEGRAM_URL = "https://t.me/+dZfZN0ta25lkZjU1"
+
+/** A link as a QR code to scan with a phone, with its name under it; selecting it opens the link here. */
+@Composable
+private fun QrCard(title: String, text: String, url: String) {
+    val context = LocalContext.current
+    val qr = remember(url) { qrBitmap(url, 360).asImageBitmap() }
+    val shape = RoundedCornerShape(16.dp)
+    Column(Modifier.width(if (isWide) 210.dp else 156.dp).card(shape, focusScale = 1.03f) {
+            com.lagradost.cloudstream3.CloudStreamApp.openBrowser(url, context.findActivity())
+        }.background(Palette.pane(0.6f), shape).border(1.dp, Color.White.copy(alpha = 0.08f), shape).padding(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        androidx.compose.foundation.Image(qr, title, Modifier.size(if (isWide) 170.dp else 124.dp).clip(RoundedCornerShape(10.dp)))
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = Palette.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
 }
 
 /** Settings → Metadata & integrations → Torrents: off until the person has read what it means. */
