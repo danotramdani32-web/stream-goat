@@ -340,6 +340,14 @@ object Settings {
         get() = string("player_orientation", "VIDEO")
         set(v) = put("player_orientation", v)
 
+    /** The Telegram invite (14.0.6): "Don't show again" ticked or joined; else when it last showed (ms). */
+    var telegramPromptDone: Boolean
+        get() = string("telegram_prompt_done", "false") == "true"
+        set(v) = put("telegram_prompt_done", v)
+    var telegramPromptAt: Long
+        get() = string("telegram_prompt_at", "0").toLongOrNull() ?: 0L
+        set(v) = put("telegram_prompt_at", v)
+
     /** When the weekly donation reminder last showed (ms); 0 = never (it waits a week from the first start). */
     var donatePromptAt: Long
         get() = string("donate_prompt_at", "0").toLongOrNull() ?: 0L

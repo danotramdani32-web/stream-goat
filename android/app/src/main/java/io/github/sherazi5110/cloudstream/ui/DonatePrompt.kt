@@ -43,7 +43,8 @@ object DonatePrompt {
 fun DonatePromptDialog() {
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(20_000)
-        if (DonatePrompt.due()) DonatePrompt.show = true
+        // Not in the same start as the Telegram invite: one pop-up at a time.
+        if (!TelegramPrompt.shownThisStart && DonatePrompt.due()) DonatePrompt.show = true
     }
     if (!DonatePrompt.show) return
     val context = LocalContext.current
@@ -77,6 +78,65 @@ fun DonatePromptDialog() {
                 }
             }
             Text("Shows once a week. Also in Settings → About.", style = MaterialTheme.typography.bodySmall, color = Palette.muted, modifier = Modifier.padding(top = 12.dp))
+        }
+    }
+}
+
+/**
+ * The Telegram invite (new in 14.0.6): at start, on the first launch after installing or updating, and at the next
+ * starts (at most once a day) until "Don't show again" is ticked or Join is pressed.
+ */
+object TelegramPrompt {
+    var show by mutableStateOf(false)
+    var shownThisStart = false
+
+    fun due(now: Long = System.currentTimeMillis()): Boolean =
+        !Settings.telegramPromptDone && now - Settings.telegramPromptAt >= 20L * 3600 * 1000
+}
+
+@Composable
+fun TelegramPromptDialog() {
+    LaunchedEffect(Unit) {
+        if (TelegramPrompt.shownThisStart || !TelegramPrompt.due()) return@LaunchedEffect
+        kotlinx.coroutines.delay(2_500)
+        TelegramPrompt.shownThisStart = true
+        Settings.telegramPromptAt = System.currentTimeMillis()
+        TelegramPrompt.show = true
+    }
+    if (!TelegramPrompt.show) return
+    val context = LocalContext.current
+    var never by remember { mutableStateOf(false) }
+    val close = { TelegramPrompt.show = false; if (never) Settings.telegramPromptDone = true }
+    val join = remember { FocusRequester() }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(80); runCatching { join.requestFocus() } }
+    val qr = remember { if (isTv) qrBitmap(TELEGRAM_URL, 360).asImageBitmap() else null }
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        DialogGlass()
+        Column(Modifier.padding(24.dp).widthIn(max = 440.dp).fillMaxWidth().glassPanel(RoundedCornerShape(22.dp), blur = false).padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Join us on Telegram", style = MaterialTheme.typography.headlineSmall)
+            Text("News about Stream Goat, test builds before they're released, and help when something doesn't work." +
+                if (isTv) " Scan with your phone:" else "",
+                style = MaterialTheme.typography.bodyMedium, color = Palette.muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+            if (qr != null) Image(qr, "Telegram QR code", Modifier.padding(top = 14.dp).size(200.dp).clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.White))
+            // "Don't show again": a row the remote can select (OK ticks it).
+            Row(Modifier.padding(top = 12.dp).card(RoundedCornerShape(10.dp), focusScale = 1.02f) { never = !never }.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Checkbox(never, onCheckedChange = null,
+                    colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = Palette.accent))
+                Text("Don't show again", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp))
+            }
+            FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // The remote starts on Close (TVs) or Join (phones and tablets).
+                PillButton(if (isTv) "Close" else "Not now", null, primary = false, compact = true,
+                    modifier = if (isTv) Modifier.focusRequester(join) else Modifier) { close() }
+                if (!isTv) PillButton("Join Telegram", null, compact = true, modifier = Modifier.focusRequester(join)) {
+                    never = true; close()
+                    com.lagradost.cloudstream3.CloudStreamApp.openBrowser(TELEGRAM_URL, context.findActivity())
+                }
+            }
+            Text("Also in Settings → About.", style = MaterialTheme.typography.bodySmall, color = Palette.muted, modifier = Modifier.padding(top = 12.dp))
         }
     }
 }
