@@ -1034,8 +1034,8 @@ private fun AboutSection() {
     // Scan with a phone (on a TV there's no PayPal or Telegram app); tap or OK opens the link on this device.
     androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 16.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        QrCard("Donate with PayPal", "Support Stream Goat", PAYPAL_URL)
-        QrCard("Join us on Telegram", "News, test builds and help", TELEGRAM_URL)
+        QrCard("Donate with PayPal", "Support Stream Goat", PAYPAL_URL, "Donate")
+        QrCard("Join us on Telegram", "News, test builds and help", TELEGRAM_URL, "Join")
     }
     // A problem without a crash: GitHub's new-issue page with the device and version filled in (a QR code on TVs).
     PillButton("Report a glitch or problem", null, primary = false, compact = true, modifier = Modifier.padding(top = 8.dp)) {
@@ -1056,11 +1056,11 @@ private fun AboutSection() {
 }
 
 internal const val PAYPAL_URL = "https://www.paypal.com/qrcodes/p2pqrc/NA5XLSRVHXYHS"
-private const val TELEGRAM_URL = "https://t.me/+dZfZN0ta25lkZjU1"
+internal const val TELEGRAM_URL = "https://t.me/+dZfZN0ta25lkZjU1"
 
 /** A link as a QR code to scan with a phone, with its name under it; selecting it opens the link here. */
 @Composable
-private fun QrCard(title: String, text: String, url: String) {
+private fun QrCard(title: String, text: String, url: String, action: String) {
     val context = LocalContext.current
     val qr = remember(url) { qrBitmap(url, 360).asImageBitmap() }
     val shape = RoundedCornerShape(16.dp)
@@ -1071,6 +1071,10 @@ private fun QrCard(title: String, text: String, url: String) {
         androidx.compose.foundation.Image(qr, title, Modifier.size(if (isWide) 170.dp else 124.dp).clip(RoundedCornerShape(10.dp)))
         Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
         Text(text, style = MaterialTheme.typography.bodySmall, color = Palette.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        // Phones and tablets: a button to open the link here (scanning a code on your own screen isn't possible).
+        if (!isTv) PillButton(action, null, compact = true, modifier = Modifier.padding(top = 10.dp)) {
+            com.lagradost.cloudstream3.CloudStreamApp.openBrowser(url, context.findActivity())
+        }
     }
 }
 
