@@ -300,13 +300,13 @@ fun UpNextRow(cardWidth: androidx.compose.ui.unit.Dp) {
     // don't shift (Home then reopened at the wrong place).
     val profile = io.github.sherazi5110.cloudstream.Profiles.current.id
     val items by androidx.compose.runtime.produceState(HomeRowsMemory.upNext.takeIf { it.first == profile }?.second.orEmpty(), version, profile) {
-        value = runCatching { io.github.sherazi5110.cloudstream.UpNext.items() }.getOrDefault(value).also { HomeRowsMemory.upNext = profile to it }
+        runCatching { io.github.sherazi5110.cloudstream.UpNext.items(value) { value = it; HomeRowsMemory.upNext = profile to it } }
     }
     if (items.isEmpty()) return
     val edge = if (isWide) 40.dp else 16.dp
     Column(Modifier.padding(top = 12.dp)) {
         SectionTitle("Up next", Modifier.padding(horizontal = edge))
-        TvRowScroll { rowState -> LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = edge, vertical = 10.dp),
+        TvRowScroll { rowState -> NewestFirst(rowState, items.first().let { "${it.api.name}|${it.response.url}" }); LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = edge, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             uniqueItems(items, key = { "up|${it.api.name}|${it.response.url}" }) { u ->
                 val ep = listOfNotNull(u.next.season?.let { "S$it" }, u.next.episode?.let { "E$it" }).joinToString("").ifBlank { u.next.label }
@@ -340,7 +340,7 @@ fun ContinueRow(entries: List<WatchEntry>, cardWidth: androidx.compose.ui.unit.D
         SectionTitle("Continue Watching", Modifier.padding(horizontal = edge))
         val first = remember { androidx.compose.ui.focus.FocusRequester() }
         val firstKey = entries.firstOrNull()?.let { "${it.apiName}|${it.url}" }
-        TvRowScroll(first) { rowState -> LazyRow(state = rowState,
+        TvRowScroll(first) { rowState -> NewestFirst(rowState, firstKey); LazyRow(state = rowState,
             contentPadding = PaddingValues(horizontal = edge, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

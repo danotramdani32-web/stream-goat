@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -77,8 +80,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * A YouTube video's watch page, as in the player design: the video in a glass stage (Play, time, Quality, Speed, Audio
- * mode, captions, PiP, full screen), the title and channel (Subscribe, Like, Share, Save), the first comment, and Up next
- * / Comments beside it (below it on phones). Turning a phone sideways or ⛶ fills the screen.
+ * mode, captions, PiP, full screen), the title and channel (Subscribe, Like, Share, Save), the first comment, and Up next or
+ * the comments beside it (see [YtWatchLayout]). Turning a phone sideways or ⛶ fills the screen.
  */
 @Composable
 fun YtWatchScreen(screen: Screen.YtWatch) {
@@ -101,13 +104,14 @@ fun YtWatchScreen(screen: Screen.YtWatch) {
     val playing = YtSession.playing; val position = YtSession.position; val duration = YtSession.duration
     val speed = YtSession.speed; val audioOnly = YtSession.audioOnly; val height = YtSession.height; val width = YtSession.width
     var full by remember { mutableStateOf(false) }
-    var sideComments by remember { mutableStateOf(false) }
-    val comments = remember(id) { mutableStateListOf<CommentItem>() }
-    var nextComments by remember(id) { mutableStateOf<String?>(null) }
-    LaunchedEffect(id, meta?.commentsKey) {
-        if (comments.isEmpty()) meta?.commentsKey?.let { key -> loadComments(key, comments) { nextComments = it } }
+    var showComments by remember { mutableStateOf(false) }
+    val comments = remember(id) { YtComments() }
+    LaunchedEffect(id, meta?.commentsKey, comments.newest) {
+        (if (comments.newest) meta?.newestCommentsKey ?: meta?.commentsKey else meta?.commentsKey)?.let { if (comments.list.isEmpty()) comments.load(it) }
     }
 
+    // Back closes the comments first, as their ✕ does.
+    BackHandler(enabled = showComments && !full) { showComments = false }
     BackHandler(enabled = full) { full = false }
     val activity = ctx.findActivity()
     val config = androidx.compose.ui.platform.LocalConfiguration.current
@@ -176,53 +180,181 @@ fun YtWatchScreen(screen: Screen.YtWatch) {
         return
     }
 
-    val side: LazyListScope.() -> Unit = {
-        item(key = "tabs") { SideTabs(sideComments, meta) { sideComments = it } }
-        if (!sideComments) {
-            val next = meta?.suggestions.orEmpty().flatMap { it.mediaItems.orEmpty() }.map(Yt::item).filter { it.isVideo && !it.shorts }.distinctBy { it.videoId }
-            if (meta == null) item(key = "wait") {
-                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    if (YtSession.metaFailed) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("YouTube didn't send Up next", color = Palette.muted)
-                        PillButton("Retry", null, primary = false, compact = true, modifier = Modifier.padding(top = 8.dp)) { YtSession.retryMeta() }
-                    } else Spinner()
-                }
-            }
-            next.forEach { v -> item(key = "n" + v.videoId) { NextRow(v) { Nav.replace(Screen.YtWatch(v)) } } }
-        } else {
-            if (comments.isEmpty()) item(key = "nc") {
-                Text(if (meta?.commentsKey == null) "Comments are off for this video." else "Loading comments…", color = Palette.muted, modifier = Modifier.padding(16.dp))
-            }
-            comments.forEachIndexed { i, c -> item(key = "c$i") { CommentRow(c) } }
-            nextComments?.let { key -> item(key = "more") {
-                Chip("More comments", false, compact = true, modifier = Modifier.padding(8.dp)) {
-                    nextComments = null; scope.launch { loadComments(key, comments) { nextComments = it } }
-                }
-            } }
-        }
+    // Up next, with the rows YouTube sorts it into ("From this channel"…).
+    val groups = remember(meta) {
+        meta?.suggestions.orEmpty().map { g -> g.title.orEmpty() to g.mediaItems.orEmpty().map(Yt::item).filter { it.isVideo && !it.shorts }.distinctBy { it.videoId } }.filter { it.second.isNotEmpty() }
+    }
+    val next = remember(groups) { groups.flatMap { it.second }.distinctBy { it.videoId } }
+    YtWatchLayout(wide, Modifier.ytMediaKeys(player), stage, { Details(item, meta, scope) }, YtSide(meta != null, YtSession.metaFailed, meta?.commentsKey != null, meta?.commentsCount,
+        meta?.newestCommentsKey != null, groups, next), comments, showComments, { showComments = it }) { Nav.replace(Screen.YtWatch(it)) }
+}
+
+/** What the watch page shows beside or under the video: Up next (all of it, and by YouTube's rows) and whether there are comments. */
+internal class YtSide(val loaded: Boolean, val failed: Boolean, val hasComments: Boolean, val commentCount: String?, val canSort: Boolean,
+                      val groups: List<Pair<String, List<Yt.Item>>>, val next: List<Yt.Item>)
+
+/** A video's comments: the ones read so far, their replies, and the order (Top or Newest). */
+internal class YtComments {
+    val list = mutableStateListOf<CommentItem>()
+    var more by mutableStateOf<String?>(null)
+    var newest by mutableStateOf(false)
+        private set
+    var loading by mutableStateOf(false)
+        private set
+    /** Replies by the comment's own key: empty while they load; not there when closed. */
+    val replies = androidx.compose.runtime.mutableStateMapOf<String, List<CommentItem>>()
+    /** Bumped by a change of order: an answer for the old order is dropped. */
+    private var turn = 0
+
+    fun sort(newestFirst: Boolean) {
+        if (newestFirst == newest) return
+        turn++; list.clear(); replies.clear(); more = null; loading = false; newest = newestFirst
     }
 
-    if (wide) Row(Modifier.fillMaxSize().ytMediaKeys(player).statusBarsPadding().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    suspend fun load(key: String) {
+        val mine = turn
+        loading = true
+        val g = read(key)
+        if (mine != turn) return
+        loading = false
+        // Not isEmpty: the engine calls every comment without replies that, so they never showed.
+        val seen = list.mapNotNull { it.id }.toHashSet()
+        list += g?.comments.orEmpty().filterNotNull().filter { (!it.message.isNullOrBlank() || it.imageUrl != null) && (it.id == null || seen.add(it.id!!)) }
+        more = g?.nextCommentsKey
+    }
+
+    suspend fun toggleReplies(c: CommentItem) {
+        val key = c.nestedCommentsKey ?: return
+        if (replies.remove(key) != null) return
+        replies[key] = emptyList()
+        val found = read(key)?.comments.orEmpty().filterNotNull().filter { !it.message.isNullOrBlank() && it.id != c.id }
+        if (key !in replies) return
+        if (found.isEmpty()) { replies.remove(key); App.toast("YouTube didn't send the replies") } else replies[key] = found
+    }
+
+    private suspend fun read(key: String) =
+        withContext(Dispatchers.IO) { runCatching { Yt.service.commentsService.getCommentsObserve(key).awaitFirstOrNull() }.getOrNull() }
+}
+
+/**
+ * The page around the video, as in YouTube's own tablet app. Up next is beside the video (under it on phones), with
+ * YouTube's rows as filters. With the comments open they take that place, and Up next moves under the title as a row
+ * that scrolls sideways.
+ */
+@Composable
+internal fun YtWatchLayout(wide: Boolean, keys: Modifier, stage: @Composable (Modifier) -> Unit, details: @Composable () -> Unit, side: YtSide, comments: YtComments,
+                           open: Boolean, onOpen: (Boolean) -> Unit, onPlay: (Yt.Item) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val named = side.groups.filter { it.first.isNotBlank() }.distinctBy { it.first }
+    var only by remember(side.groups) { mutableStateOf<String?>(null) }
+    val shown = named.firstOrNull { it.first == only }?.second ?: side.next
+    val commentRows: LazyListScope.() -> Unit = {
+        if (comments.list.isEmpty()) item(key = "nc") {
+            Text(when {
+                side.loaded && !side.hasComments -> "Comments are off for this video."
+                comments.loading || !side.loaded -> "Loading comments…"
+                else -> "YouTube didn't send any comments."
+            }, color = Palette.muted, modifier = Modifier.padding(16.dp))
+        }
+        comments.list.forEachIndexed { i, c ->
+            item(key = "c$i") { CommentRow(c, repliesOpen = c.nestedCommentsKey?.let { it in comments.replies } == true) { scope.launch { comments.toggleReplies(c) } } }
+            c.nestedCommentsKey?.let { comments.replies[it] }?.let { list ->
+                if (list.isEmpty()) item(key = "r$i") { Box(Modifier.padding(start = 52.dp, bottom = 8.dp)) { Spinner(Modifier.size(22.dp)) } }
+                list.forEachIndexed { n, r -> item(key = "r$i-$n") { CommentRow(r, reply = true) } }
+            }
+        }
+        comments.more?.let { key -> item(key = "more") {
+            Chip("More comments", false, compact = true, modifier = Modifier.padding(8.dp)) { comments.more = null; scope.launch { comments.load(key) } }
+        } }
+    }
+    val nextList: LazyListScope.() -> Unit = {
+        if (!side.loaded) item(key = "wait") {
+            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                if (side.failed) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("YouTube didn't send Up next", color = Palette.muted)
+                    PillButton("Retry", null, primary = false, compact = true, modifier = Modifier.padding(top = 8.dp)) { YtSession.retryMeta() }
+                } else Spinner()
+            }
+        }
+        shown.forEach { v -> item(key = "n" + v.videoId) { if (wide) VideoCard(v, tall = false) { onPlay(v) } else NextRow(v) { onPlay(v) } } }
+    }
+    val header: @Composable () -> Unit = { CommentsHeader(side, comments) { onOpen(false) } }
+    val filters: @Composable () -> Unit = { NextFilters(named.map { it.first }, only) { only = it } }
+
+    if (wide) Row(Modifier.fillMaxSize().then(keys).statusBarsPadding().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         LazyColumn(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { stage(Modifier.fillMaxWidth()) }
-            item { Details(item, meta, scope) }
-            item { CommentPreview(comments.firstOrNull(), meta) { sideComments = true } }
+            item(key = "stage") { stage(Modifier.fillMaxWidth()) }
+            item(key = "details") { details() }
+            if (open) item(key = "nextrow") { NextShelf(shown, only, 236.dp, filters, onPlay) }
+            else if (side.hasComments) item(key = "preview") { CommentPreview(comments.list.firstOrNull(), side.commentCount) { onOpen(true) } }
         }
-        Glass(Modifier.width(if (isTv) 400.dp else 360.dp).fillMaxHeight()) {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), content = side)
+        // The panel gets a third of a big tablet's width, as YouTube's does.
+        val third = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.33f).dp
+        Glass(Modifier.width(if (isTv) 380.dp else third.coerceIn(340.dp, 520.dp)).fillMaxHeight()) {
+            if (open) header() else filters()
+            androidx.compose.runtime.key(open, only) {
+                LazyColumn(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(if (open) 4.dp else 14.dp), content = if (open) commentRows else nextList)
+            }
         }
-    } else LazyColumn(Modifier.fillMaxSize().ytMediaKeys(player).statusBarsPadding(), contentPadding = PaddingValues(12.dp, 8.dp, 12.dp, 100.dp + LocalBottomInset.current),
+    } else LazyColumn(Modifier.fillMaxSize().then(keys).statusBarsPadding(), contentPadding = PaddingValues(12.dp, 8.dp, 12.dp, 100.dp + LocalBottomInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { stage(Modifier.fillMaxWidth()) }
-        item { Details(item, meta, scope) }
-        side()
+        item(key = "stage") { stage(Modifier.fillMaxWidth()) }
+        item(key = "details") { details() }
+        // Phones: the row stays above the comments, which go on and on.
+        if (open) {
+            item(key = "nextrow") { NextShelf(shown, only, 190.dp, filters, onPlay) }
+            item(key = "comments") { header() }
+            commentRows()
+        } else {
+            if (side.hasComments) item(key = "comments") { CommentPreview(comments.list.firstOrNull(), side.commentCount) { onOpen(true) } }
+            item(key = "filters") { filters() }
+            nextList()
+        }
     }
 }
 
-private suspend fun loadComments(key: String, into: MutableList<CommentItem>, next: (String?) -> Unit) {
-    val g = withContext(Dispatchers.IO) { runCatching { Yt.service.commentsService.getCommentsObserve(key).awaitFirstOrNull() }.getOrNull() } ?: return
-    into += g.comments.orEmpty().filter { !it.isEmpty }
-    next(g.nextCommentsKey)
+/** "Up next" and YouTube's own rows ("From this channel"…) as filters. */
+@Composable
+private fun NextFilters(names: List<String>, only: String?, onPick: (String?) -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Up next", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
+        if (names.size > 1) androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            item(key = "all") { Chip("All", only == null, compact = true) { onPick(null) } }
+            names.forEach { n -> item(key = "g$n") { Chip(n, only == n, compact = true) { onPick(n) } } }
+        }
+    }
+}
+
+/** Up next as a row that scrolls sideways (while the comments are open). */
+@Composable
+private fun NextShelf(shown: List<Yt.Item>, only: String?, cardWidth: androidx.compose.ui.unit.Dp, filters: @Composable () -> Unit, onPlay: (Yt.Item) -> Unit) {
+    if (shown.isEmpty()) return
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        filters()
+        androidx.compose.runtime.key(only) {
+            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                shown.forEach { v -> item(key = v.videoId) { VideoCard(v, tall = false, Modifier.width(cardWidth)) { onPlay(v) } } }
+            }
+        }
+    }
+}
+
+/** "Comments 26K", Top or Newest, and ✕ (Up next goes back to its place). */
+@Composable
+private fun CommentsHeader(side: YtSide, comments: YtComments, onClose: () -> Unit) {
+    // A remote opened them: the selection goes into the comments, not back to the top of the page.
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    if (isTv) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Comments", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        side.commentCount?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Palette.muted, maxLines = 1) }
+        Spacer(Modifier.weight(1f))
+        if (side.canSort) {
+            Chip("Top", !comments.newest, compact = true) { comments.sort(false) }
+            Chip("Newest", comments.newest, compact = true) { comments.sort(true) }
+        }
+        Box(Modifier.focusRequester(focus)) { IconAction(androidx.compose.material.icons.Icons.Filled.Close, "Close comments") { onClose() } }
+    }
 }
 
 @Composable
@@ -384,29 +516,31 @@ private fun Details(item: Yt.Item, meta: MediaItemMetadata?, scope: kotlinx.coro
     }
 }
 
+/** The comments' card under the title: how many, and the first one. Opens them beside the video. */
 @Composable
-private fun CommentPreview(first: CommentItem?, meta: MediaItemMetadata?, onOpen: () -> Unit) {
-    if (meta?.commentsKey == null) return
-    Row(Modifier.fillMaxWidth().card(RoundedCornerShape(16.dp)) { onOpen() }.background(Palette.pane(0.72f), RoundedCornerShape(16.dp))
-        .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(16.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Comments", style = MaterialTheme.typography.labelMedium, color = Palette.muted)
-            Text(first?.let { "${it.authorName}: ${it.message}" } ?: "Loading…", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun CommentPreview(first: CommentItem?, count: String?, onOpen: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(Modifier.fillMaxWidth().card(shape, focusScale = 1.01f) { onOpen() }.background(Palette.pane(0.72f), shape)
+        .border(1.dp, Color.White.copy(alpha = 0.11f), shape).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Comments", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            count?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Palette.muted) }
+            Spacer(Modifier.weight(1f))
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight, "Open the comments", tint = Palette.muted, modifier = Modifier.size(20.dp))
         }
-        Text("Open", style = MaterialTheme.typography.labelLarge, color = Palette.accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            first?.let { CommentAvatar(it, 28.dp) }
+            Text(first?.message ?: "Loading…", style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
+/** The writer's picture, over their first letter while it loads (or when there's none). */
 @Composable
-private fun SideTabs(comments: Boolean, meta: MediaItemMetadata?, onPick: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp)).padding(4.dp)) {
-        listOf(false to "Up next", true to "Comments").forEach { (c, label) ->
-            val on = comments == c
-            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = if (on) Palette.text else Palette.muted,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.weight(1f).card(RoundedCornerShape(10.dp)) { onPick(c) }
-                    .background(if (on) Color.White.copy(alpha = 0.12f) else Color.Transparent, RoundedCornerShape(10.dp)).padding(vertical = 9.dp))
-        }
+private fun CommentAvatar(c: CommentItem, size: androidx.compose.ui.unit.Dp) {
+    Box(Modifier.size(size).clip(CircleShape).background(Palette.surfaceHigh), contentAlignment = Alignment.Center) {
+        Text(c.authorName.orEmpty().removePrefix("@").take(1).uppercase(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        c.authorPhoto?.let { NetImage(it, Modifier.fillMaxSize()) }
     }
 }
 
@@ -427,15 +561,36 @@ private fun NextRow(v: Yt.Item, onClick: () -> Unit) {
     }
 }
 
+/** "4 replies" however YouTube worded it ("View 4 replies", "4"). */
+internal fun repliesLabel(label: String?): String? {
+    val n = label?.let { Regex("\\d[\\d.,]*\\s?[KMB]?").find(it)?.value?.trim() } ?: return null
+    return if (n == "1") "1 reply" else "$n replies"
+}
+
+/** One comment: a long one opens with a tap (or OK), "4 replies" (a button of its own, so a remote reaches it) shows them under it. */
 @Composable
-private fun CommentRow(c: CommentItem) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(32.dp).clip(CircleShape).background(Palette.surfaceHigh)) { c.authorPhoto?.let { NetImage(it, Modifier.fillMaxSize()) } }
-        Column(Modifier.weight(1f)) {
-            Text(listOfNotNull(c.authorName, c.publishedDate).joinToString(" • "), style = MaterialTheme.typography.labelSmall, color = Palette.muted, maxLines = 1)
-            Text(c.message.orEmpty(), style = MaterialTheme.typography.bodySmall)
-            val extra = listOfNotNull(c.likeCount?.takeIf { it.isNotBlank() }?.let { "👍 $it" }, c.replyCount?.takeIf { it.isNotBlank() }?.let { "$it replies" })
-            if (extra.isNotEmpty()) Text(extra.joinToString("   "), style = MaterialTheme.typography.labelSmall, color = Palette.muted, modifier = Modifier.padding(top = 2.dp))
+private fun CommentRow(c: CommentItem, reply: Boolean = false, repliesOpen: Boolean = false, onReplies: () -> Unit = {}) {
+    var whole by remember(c) { mutableStateOf(false) }
+    var cut by remember(c) { mutableStateOf(false) }
+    val picture = if (reply) 24.dp else 34.dp
+    Column(Modifier.fillMaxWidth().padding(start = if (reply) 42.dp else 0.dp)) {
+        Row(Modifier.fillMaxWidth().card(RoundedCornerShape(12.dp), focusScale = 1f) { whole = !whole }.padding(horizontal = 6.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CommentAvatar(c, picture)
+            Column(Modifier.weight(1f)) {
+                c.pinnedLabel?.let { Text("📌 $it", style = MaterialTheme.typography.labelSmall, color = Palette.muted, maxLines = 1) }
+                Text(listOfNotNull(c.authorName, c.publishedDate).joinToString(" • "), style = MaterialTheme.typography.labelSmall, color = Palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!c.message.isNullOrBlank()) Text(c.message.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = Palette.text, modifier = Modifier.padding(top = 2.dp),
+                    maxLines = if (whole) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis, onTextLayout = { if (!whole) cut = it.hasVisualOverflow })
+                if (cut) Text(if (whole) "Show less" else "Read more", style = MaterialTheme.typography.labelMedium, color = Palette.muted, fontWeight = FontWeight.Bold)
+                c.imageUrl?.let { NetImage(it, Modifier.padding(top = 6.dp).width(160.dp).aspectRatio(c.imageAspectRatio.takeIf { r -> r > 0.2f } ?: 1f).clip(RoundedCornerShape(10.dp))) }
+                c.likeCount?.takeIf { it.isNotBlank() }?.let { Text("👍 $it", style = MaterialTheme.typography.labelMedium, color = Palette.muted, modifier = Modifier.padding(top = 4.dp)) }
+            }
+        }
+        val replies = if (reply) null else repliesLabel(c.replyCount)?.takeIf { c.nestedCommentsKey != null }
+        replies?.let {
+            Text(if (repliesOpen) "Hide replies" else "$it ›", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Palette.accent,
+                modifier = Modifier.padding(start = picture + 10.dp).card(RoundedCornerShape(8.dp), focusScale = 1.03f) { onReplies() }.padding(horizontal = 6.dp, vertical = 5.dp))
         }
     }
 }

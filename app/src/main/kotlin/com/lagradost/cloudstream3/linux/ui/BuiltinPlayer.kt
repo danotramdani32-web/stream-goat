@@ -533,7 +533,7 @@ class BuiltinPlayer(
         if (duration <= 0 || position < 5000 || response.type == com.lagradost.cloudstream3.TvType.Live) return
         val entry = WatchEntry(api.name, response.url, response.name, response.posterUrl, playable.data,
             if (all.size > 1) playable.label else null, position / 1000.0, duration / 1000.0, System.currentTimeMillis())
-        if (exiting) runCatching { Library.record(entry) } else ui.launch(Dispatchers.IO) { Library.record(entry) }
+        if (exiting) runCatching { Library.record(entry) } else ui.launch(saving) { Library.record(entry) }
     }
 
     // ---------- VLC events (arrive on VLC's threads) ----------
@@ -1325,6 +1325,9 @@ class BuiltinPlayer(
         }
 
     private companion object {
+        /** Places are saved one after another: the last one, on leaving, can't be overtaken by the one before. */
+        val saving = Dispatchers.IO.limitedParallelism(1)
+
         fun format(ms: Long): String {
             val s = (ms / 1000).coerceAtLeast(0)
             return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60) else "%d:%02d".format(s / 60, s % 60)

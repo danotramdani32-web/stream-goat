@@ -475,7 +475,7 @@ private fun time(ms: Long): String {
  * channel under it, the channel's initial beside them; no box around it, the remote's ring shows the selection.
  */
 @Composable
-private fun VideoCard(item: Yt.Item, tall: Boolean, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
+internal fun VideoCard(item: Yt.Item, tall: Boolean, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Column(modifier.card(shape, focusScale = 1.04f, onLongClick = item.channelId?.let { id ->
         { YtTab.go(YtPage.Channel(item.copy(videoId = null, playlistId = null, type = com.liskovsoft.mediaserviceinterfaces.data.MediaItem.TYPE_CHANNEL, channelId = id, title = item.subtitle.substringBefore('•').trim()))) }

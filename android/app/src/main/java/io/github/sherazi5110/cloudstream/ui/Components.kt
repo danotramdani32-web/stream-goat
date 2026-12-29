@@ -222,6 +222,17 @@ fun TvRowScroll(
 }
 
 /**
+ * For a row with the newest first (Continue Watching, Up next): goes to its start when another title becomes the
+ * [first], also when that happened while the row wasn't on screen. A row otherwise keeps the card it was showing where
+ * it is, and what was just watched sat hidden to the left of it.
+ */
+@Composable
+internal fun NewestFirst(state: androidx.compose.foundation.lazy.LazyListState, first: String?) {
+    val shown = androidx.compose.runtime.saveable.rememberSaveable { arrayOf(first) }
+    androidx.compose.runtime.SideEffect { if (shown[0] != first) { shown[0] = first; state.requestScrollToItem(0) } }
+}
+
+/**
  * A mouse (a TV's air mouse, a phone or tablet with a mouse): its wheel only scrolls the page up and down, so a
  * sideways list shows ‹ › buttons at its ends while the pointer is over it, and can be dragged with the button held.
  */

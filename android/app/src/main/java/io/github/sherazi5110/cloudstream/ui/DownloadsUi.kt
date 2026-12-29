@@ -246,7 +246,7 @@ fun DownloadsTab() {
             val d = byKey[e.apiName + "\n" + e.episodeData] ?: return@mapNotNull null
             val p = io.github.sherazi5110.cloudstream.Library.progress(d.apiName, d.data) ?: return@mapNotNull null
             val f = if (p.duration > 0) p.position / p.duration else 0.0
-            if (f in 0.02..0.92) d to f.toFloat() else null
+            if (io.github.sherazi5110.cloudstream.Library.begun(p.position, p.duration) && f <= 0.92) d to f.toFloat() else null
         }.distinctBy { it.first.id }
     }
     // Downloads finished before details were kept: fetch them once now.

@@ -163,7 +163,7 @@ class PlayerController(
 
     init {
         Library.progress(api.name, playable.data)?.let { p ->
-            if (p.duration > 0 && p.position / p.duration in 0.02..0.92) startAt = (p.position * 1000).toLong()
+            if (Library.begun(p.position, p.duration) && p.position / p.duration <= 0.92) startAt = (p.position * 1000).toLong()
         }
         listen()
         scope.launch { findSources() }
@@ -1311,7 +1311,9 @@ class PlayerController(
         if (finished) trakr?.stopped(100.0)
         if (isLive || !started) return
         val len = length.takeIf { it > 0 } ?: return
-        val pos = if (finished) len else time
+        // Left before the player got to where it resumes: that place stays (0 was saved, and the title left Continue Watching).
+        val pos = if (finished) len else time.takeIf { it > 0 } ?: lastGoodTime.takeIf { it > 0 } ?: startAt
+        if (pos < 5_000) return
         // AniList, MyAnimeList, Simkl: once, when it counts as watched.
         if (!trackersTold && pos.toDouble() / len >= Library.WATCHED_AT) {
             trackersTold = true

@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -230,10 +233,30 @@ class TvScreensTest {
             assertReached(reach(), listOf("Quality", "Audio mode", "Full screen"))
             // YouTube can't be reached from here: after its retries the video says so, with Retry and Report.
             val until = System.currentTimeMillis() + 25_000
-            while (System.currentTimeMillis() < until && rule.onAllNodes(androidx.compose.ui.test.hasText("Retry")).fetchSemanticsNodes().isEmpty()) { Thread.sleep(500); settle() }
-            if (rule.onAllNodes(androidx.compose.ui.test.hasText("Retry")).fetchSemanticsNodes().isNotEmpty())
+            // (Up next has a Retry too, and shows it sooner.)
+            fun failed() = rule.onAllNodes(androidx.compose.ui.test.hasText("Report")).fetchSemanticsNodes().isNotEmpty()
+            while (System.currentTimeMillis() < until && !failed()) { Thread.sleep(500); settle() }
+            if (failed())
                 assertReached(reach(), listOf("Retry", "Report", "Quality"))
         } finally { YtSession.close() }
+    }
+
+    @Test fun `youtube watch page - comments open - their buttons, each comment and the Up next row, then closed again`() {
+        var open by mutableStateOf(false)
+        val side = io.github.sherazi5110.cloudstream.testYtSide
+        val comments = io.github.sherazi5110.cloudstream.testYtComments()
+        show {
+            YtWatchLayout(true, Modifier, { m -> Box(m.fillMaxWidth().heightIn(max = 200.dp)) { androidx.compose.material3.Text("video") } }, { Chip("Like", false) {} }, side, comments, open, { open = it }, {})
+        }
+        assertReached(reach(), listOf("Like", "Comments", "All", "New to you", "Second video"))
+        rule.onAllNodes(androidx.compose.ui.test.hasText("26K", substring = true).and(hasClickAction())).onFirst().performClick(); settle()
+        assertTrue("the comments are open", open)
+        assertReached(reach(), listOf("Like", "Top", "Newest", "Close comments", "@longwriter", "Hide replies", "1 reply", "New to you", "Second video"))
+        rule.onAllNodes(androidx.compose.ui.test.hasText("Read more", substring = true)).onFirst().performClick(); settle()
+        assertTrue("the long comment is open", rule.onAllNodes(androidx.compose.ui.test.hasText("Show less", substring = true)).fetchSemanticsNodes().size == 1)
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Close comments")).onFirst().performClick(); settle()
+        assertTrue("closed", !open)
+        assertTrue("the selection isn't lost with them", selected() != null)
     }
 
     @Test fun `live tv - the tab`() {
