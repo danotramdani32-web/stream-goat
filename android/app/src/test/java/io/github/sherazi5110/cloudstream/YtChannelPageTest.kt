@@ -60,7 +60,7 @@ class YtChannelPageTest {
     @get:Rule
     val paparazzi = Paparazzi(deviceConfig = DeviceConfig.NEXUS_10.copy(orientation = com.android.resources.ScreenOrientation.LANDSCAPE), maxPercentDifference = 0.1)
 
-    @Before fun setUp() { App::class.java.getDeclaredField("context").apply { isAccessible = true }.set(App, paparazzi.context); ThemeState.load(); setMode(ThemeMode.GLASS); ytOfflineForTests = true; tvForTests = false }
+    @Before fun setUp() { App::class.java.getDeclaredField("context").apply { isAccessible = true }.set(App, paparazzi.context); ThemeState.load(); setMode(ThemeMode.GLASS); ytOfflineForTests = true; tvForTests = false; Music.showForTests(null, emptyList(), 0, emptyList(), emptyList()) }
     @After fun tearDown() { setMode(ThemeMode.DARK); ytOfflineForTests = false; tvForTests = null }
 
     @Test fun videos() = paparazzi.snapshot("yt-channel") { Page(true, testYtChannel()) }
@@ -71,7 +71,7 @@ class YtChannelPhoneTest {
     @get:Rule
     val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5, maxPercentDifference = 0.1)
 
-    @Before fun setUp() { App::class.java.getDeclaredField("context").apply { isAccessible = true }.set(App, paparazzi.context); ThemeState.load(); setMode(ThemeMode.GLASS); ytOfflineForTests = true; tvForTests = false }
+    @Before fun setUp() { App::class.java.getDeclaredField("context").apply { isAccessible = true }.set(App, paparazzi.context); ThemeState.load(); setMode(ThemeMode.GLASS); ytOfflineForTests = true; tvForTests = false; Music.showForTests(null, emptyList(), 0, emptyList(), emptyList()) }
     @After fun tearDown() { setMode(ThemeMode.DARK); ytOfflineForTests = false; tvForTests = null }
 
     @Test fun shorts() = paparazzi.snapshot("yt-channel-phone-shorts") { Page(false, testYtChannel().apply { show(tabs[1]) }) }
