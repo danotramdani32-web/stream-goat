@@ -450,7 +450,12 @@ class BuiltinPlayer(
         val target = if (engine.kind == EngineKind.MPV) streamUrl(media) else url
         if (engine.kind != EngineKind.MPV) findQualities(media)
         com.lagradost.cloudstream3.linux.Glitch.step("Playing ${link.name} with ${engine.kind.label}")
-        if (!engine.open(target, opts, startAt)) {
+        // Sound in files of its own (some extensions): VLC played it, mpv never heard of it.
+        val sound = media.audioTracks.map { t ->
+            if (engine.kind != EngineKind.MPV || !t.url.startsWith("http")) t.url
+            else StreamProxy.wrap(t.url, t.headers?.takeIf { it.isNotEmpty() } ?: media.getAllHeaders())
+        }
+        if (!engine.open(target, opts, startAt, sound)) {
             onError()
         }
     }
@@ -466,7 +471,6 @@ class BuiltinPlayer(
             add(":http-user-agent=$ua")
             referer?.let { add(":http-referrer=$it") }
             add(":network-caching=${if (Settings.batterySaver) 3000 else 1500}")
-            link.audioTracks.forEach { add(":input-slave=${it.url}") }
         }
         // A playlist given inline (data: address, NetMirror): VLC can't open those; the proxy serves it.
         if (url.startsWith("data:", true)) {
@@ -617,24 +621,8 @@ class BuiltinPlayer(
 
     // ---------- players ----------
 
-    private fun makeEngine(kind: EngineKind): PlayerEngine {
-        if (kind == EngineKind.MPV || Vlc.factory == null) {
-            val failed = runCatching { MpvEngine(video, events) }.onSuccess { return it }.exceptionOrNull()
-            android.util.Log.w("player", "mpv: ${failed?.message}")
-            // Neither player: say so (Playback.start shows it), not a crash inside VLC's missing libraries.
-            if (Vlc.factory == null) throw IllegalStateException("mpv couldn't start (${failed?.message}) and VLC isn't installed", failed)
-        }
-        return VlcEngine(video, events)
-    }
-
-    /** Both players' stop() waits for their threads: never on the UI thread. */
-    private fun releaseEngine(old: PlayerEngine) {
-        Thread({
-            runCatching { old.stop() }
-            runCatching { old.release() }
-            if (old.kind == EngineKind.VLC) Vlc.playbackEnded()
-        }, "player-release").start()
-    }
+    private fun makeEngine(kind: EngineKind): PlayerEngine = Engines.make(kind, video, events)
+    private fun releaseEngine(old: PlayerEngine) = Engines.release(old)
 
     /** HLS: an .m3u8 address, an HLS link, or a playlist given inline. */
     private fun isHls(link: ExtractorLink): Boolean {
@@ -647,16 +635,7 @@ class BuiltinPlayer(
     private fun kindFor(link: ExtractorLink): EngineKind {
         forcedEngine?.let { return it }
         pinnedEngine?.let { return it }
-        return when (com.lagradost.cloudstream3.linux.Settings.playerEngine) {
-            "VLC" -> EngineKind.VLC
-            else -> EngineKind.MPV
-        }.let {
-            when {
-                it == EngineKind.MPV && !Mpv.available && Vlc.factory != null -> EngineKind.VLC
-                it == EngineKind.VLC && Vlc.factory == null && Mpv.available -> EngineKind.MPV
-                else -> it
-            }
-        }
+        return Engines.preferred()
     }
 
     /** mpv gets every stream from the local proxy (headers, disguised segments, inline playlists), HLS as an .m3u8 address. */

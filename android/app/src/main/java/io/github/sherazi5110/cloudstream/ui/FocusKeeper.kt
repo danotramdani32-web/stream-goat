@@ -357,6 +357,15 @@ object FocusKeeper {
         return item.focused
     }
 
+    /**
+     * A screen's own choice (Search's first result). In the same moment as a selection was lost it looked like the one
+     * Android picks by itself, and was undone. False when it couldn't be selected: not drawn yet.
+     */
+    internal fun choose(requester: FocusRequester): Boolean {
+        restoring = true
+        return try { runCatching { requester.requestFocus(androidx.compose.ui.focus.FocusDirection.Enter) }.getOrDefault(false) } finally { restoring = false }
+    }
+
     internal fun reset() {
         runCatching { handler.removeCallbacks(restoreLater) }; items.clear(); overlays.clear(); current = null; currentBounds = null; returnTo = null
         rootHasFocus = false; fallbackFocused = false; paused = false; waiting = false
@@ -480,10 +489,13 @@ fun backToHeaderPair(header: FocusRequester): Pair<Modifier, Modifier> {
     var inContent by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     androidx.activity.compose.BackHandler(enabled = inContent) {
         inContent = false
-        if (runCatching { header.requestFocus() }.isFailure) Nav.back()
+        if (!header.took()) Nav.back()
     }
     return Modifier.onFocusChanged { if (it.hasFocus) inContent = true } to Modifier.onFocusChanged { if (it.hasFocus) inContent = false }
 }
+
+/** Selects it and says whether that worked. Not drawn yet: it returns false these days (older versions threw), so ask here. */
+internal fun FocusRequester.took(): Boolean = FocusKeeper.choose(this)
 
 /** Makes a text box or slider a place the remote's line moves (Settings) can land on. */
 fun Modifier.remoteStop(): Modifier = composed {

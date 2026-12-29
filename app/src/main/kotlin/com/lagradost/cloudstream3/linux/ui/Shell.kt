@@ -37,13 +37,21 @@ class TopBar(private val window: AppWindow) : VBox() {
         val pill = hbox(0.0, home, word, tabs).apply {
             styleClass += "nav-pill"; alignment = Pos.CENTER_LEFT; maxWidth = Region.USE_PREF_SIZE; maxHeight = Region.USE_PREF_SIZE; minWidth = Region.USE_PREF_SIZE
         }
-        clock.minWidth = 0.0
+        clock.minWidth = Region.USE_PREF_SIZE
         round.minWidth = Region.USE_PREF_SIZE
         val row = hbox(14.0, pill, spacer(), clock, round).pad(0.0, 28.0, 0.0, 28.0).apply {
             alignment = Pos.CENTER_LEFT; minHeight = BAR; maxHeight = BAR; prefHeight = BAR
         }
         actionRow.apply { alignment = Pos.CENTER_LEFT; minHeight = ROW; maxHeight = ROW; prefHeight = ROW; isPickOnBounds = false; isVisible = false; styleClass += "topbar-actions" }
         row.styleClass += "topbar-row"
+        // A narrow window: first the date goes, then the app's name; the tabs and buttons always fit whole.
+        val fit = {
+            fun show(n: Node, on: Boolean) { if (n.isManaged != on) { n.isManaged = on; n.isVisible = on } }
+            val needed = home.prefWidth(-1.0) + tabs.prefWidth(-1.0) + round.prefWidth(-1.0) + 56 + 28 + 24
+            show(word, needed + word.prefWidth(-1.0) <= row.width)
+            show(clock, needed + word.prefWidth(-1.0) + clock.prefWidth(-1.0) + 14 <= row.width)
+        }
+        listOf(row.widthProperty(), tabs.widthProperty(), round.widthProperty(), clock.textProperty()).forEach { it.addListener { _, _, _ -> javafx.application.Platform.runLater(fit) } }
         children += listOf(row, actionRow)
         minHeight = HEIGHT; prefHeight = HEIGHT; maxHeight = HEIGHT
         isPickOnBounds = false
@@ -66,7 +74,8 @@ class TopBar(private val window: AppWindow) : VBox() {
         // Redrawn on every page change: the keyboard focus stays on the same tab or button.
         keepFocus(this) {
             val kids = Profiles.isKids
-            tabs.children.setAll(listOf(Tab.HOME, Tab.DISCOVER, Tab.LIVE, Tab.LIBRARY).filter { (!kids || it.forKids) && (it != Tab.LIVE || com.lagradost.cloudstream3.linux.LiveTv.availableToProfile) }.map { t ->
+            tabs.children.setAll(listOf(Tab.HOME, Tab.DISCOVER, Tab.LIVE, Tab.YOUTUBE, Tab.MUSIC, Tab.LIBRARY).filter { (!kids || it.forKids) && (it != Tab.LIVE || com.lagradost.cloudstream3.linux.LiveTv.availableToProfile) &&
+                (it != Tab.YOUTUBE || com.lagradost.cloudstream3.linux.Settings.showYouTube) && (it != Tab.MUSIC || com.lagradost.cloudstream3.linux.Settings.showMusic) }.map { t ->
                 label(t.label, "nav-tab").apply {
                     // Never squeezed into "Ho…" (in code: CSS can't say "use the preferred width", and trying
                     // logged a warning on every redraw).

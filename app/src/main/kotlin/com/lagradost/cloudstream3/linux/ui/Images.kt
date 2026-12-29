@@ -53,9 +53,10 @@ object Images {
 
     /**
      * Shows [url] in [view] cropped to cover [w]x[h] (like CSS object-fit: cover).
-     * Stale results are dropped if the view was reused for another url meanwhile.
+     * Stale results are dropped if the view was reused for another url meanwhile. A picture that's too tall loses [bias]
+     * of what's cut at its top: a quarter, as faces and titles live there (0.5: as much above as below).
      */
-    fun load(view: ImageView, url: String?, w: Double, h: Double, headers: Map<String, String>? = null) {
+    fun load(view: ImageView, url: String?, w: Double, h: Double, headers: Map<String, String>? = null, bias: Double = 0.25) {
         // Some cards tie the picture's size to their own ("A bound value cannot be set" otherwise).
         if (!view.fitWidthProperty().isBound) view.fitWidth = w
         if (!view.fitHeightProperty().isBound) view.fitHeight = h
@@ -69,20 +70,20 @@ object Images {
         val key = "$url@${w.toInt()}x${h.toInt()}"
         view.userData = key
         (view.properties.remove(JOB) as? Job)?.cancel()
-        synchronized(memory) { memory[key] }?.let { show(view, it, w, h); return }
+        synchronized(memory) { memory[key] }?.let { show(view, it, w, h, bias); return }
         view.image = null
         val job = ui.launch {
             val image = withContext(Dispatchers.IO) { fetch(url, headers, w * scale, h * scale) { view.userData == key && !left(view) } }
                 ?: return@launch
             synchronized(memory) { memory[key] = image }
             if (view.userData == key) {
-                show(view, image, w, h)
+                show(view, image, w, h, bias)
                 // Rows further down fill in quietly; only what's on screen fades in.
                 if (inWindow(view)) FadeTransition(Duration.millis(220.0), view).apply { fromValue = 0.0; toValue = 1.0 }.play()
             }
         }
         view.properties[JOB] = job
-        view.properties[RETRY] = { load(view, url, w, h, headers) }
+        view.properties[RETRY] = { load(view, url, w, h, headers, bias) }
         if (view.properties.put(WATCHED, true) == null) view.sceneProperty().addListener { _, _, scene ->
             if (scene == null) return@addListener
             view.properties[SHOWN] = true
@@ -121,7 +122,7 @@ object Images {
         return image
     }
 
-    private fun show(view: ImageView, image: Image, w: Double, h: Double) {
+    private fun show(view: ImageView, image: Image, w: Double, h: Double, bias: Double) {
         view.image = image
         // Center-crop to the target aspect ratio.
         val iw = image.width
@@ -133,7 +134,7 @@ object Images {
             Rectangle2D((iw - cw) / 2, 0.0, cw, ih)
         } else {
             val ch = iw / target
-            Rectangle2D(0.0, (ih - ch) / 4, iw, ch) // bias toward the top: faces/titles live there
+            Rectangle2D(0.0, (ih - ch) * bias, iw, ch)
         }
     }
 

@@ -262,4 +262,67 @@ object Settings {
     var hdrFix: String
         get() = string("hdr_fix", "AUTO")
         set(v) = put("hdr_fix", v)
+
+    // ---------- YouTube and Music (as on Android) ----------
+
+    /** Settings → YouTube: the highest quality videos start at (0 = automatic). */
+    var ytQuality: Int
+        get() = string("yt_quality", "0").toIntOrNull() ?: 0
+        set(v) = put("yt_quality", v)
+    /** Captions on when a video has them. */
+    var ytCaptions: Boolean
+        get() = string("yt_captions", "false").toBoolean()
+        set(v) = put("yt_captions", v)
+    /** The next video plays when one ends. */
+    var ytAutoplay: Boolean
+        get() = string("yt_autoplay", "true").toBoolean()
+        set(v) = put("yt_autoplay", v)
+    var ytSpeed: Float
+        get() = string("yt_speed", "1").toFloatOrNull()?.coerceIn(0.25f, 4f) ?: 1f
+        set(v) = put("yt_speed", v)
+    /** The YouTube and Music tabs (off hides them). */
+    var showYouTube: Boolean
+        get() = string("show_youtube", "true").toBoolean()
+        set(v) = put("show_youtube", v)
+    var showMusic: Boolean
+        get() = string("show_music", "true").toBoolean()
+        set(v) = put("show_music", v)
+
+    /** Settings → Music: the country and song languages of its charts ("" = this computer's country), and its first-time setup. */
+    var musicCountry: String
+        get() = string("music_country", "")
+        set(v) = put("music_country", v)
+    var musicLanguages: List<String>
+        get() = string("music_languages", "").split(',').map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        set(v) = put("music_languages", v.joinToString(","))
+    var musicSetupDone: Boolean
+        get() = string("music_setup", "false").toBoolean()
+        set(v) = put("music_setup", v)
+    /** Songs keep playing on the app's other pages (off: they pause when you leave Music). */
+    var musicBackground: Boolean
+        get() = string("music_background", "true").toBoolean()
+        set(v) = put("music_background", v)
+    /** The best sound there is, or up to 160 kbps. */
+    var musicHighQuality: Boolean
+        get() = string("music_hq", "true").toBoolean()
+        set(v) = put("music_hq", v)
+    /** Songs like the last one go on when the queue ends. */
+    var musicAutoplay: Boolean
+        get() = string("music_autoplay", "true").toBoolean()
+        set(v) = put("music_autoplay", v)
+    /** Seconds each song fades in and out (0 = off). */
+    var musicFade: Int
+        get() = string("music_fade", "0").toIntOrNull()?.coerceIn(0, 20) ?: 0
+        set(v) = put("music_fade", v)
+    var musicSpeed: Float
+        get() = string("music_speed", "1").toFloatOrNull()?.coerceIn(0.25f, 4f) ?: 1f
+        set(v) = put("music_speed", v)
+    /** An equalizer preset's place in [EqPresets] (-1 = off). */
+    var musicEq: Int
+        get() = string("music_eq", "-1").toIntOrNull() ?: -1
+        set(v) = put("music_eq", v)
+    /** Percent (100-200). */
+    var musicBoost: Int
+        get() = string("music_boost", "100").toIntOrNull()?.coerceIn(100, 200) ?: 100
+        set(v) = put("music_boost", v)
 }

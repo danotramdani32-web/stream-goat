@@ -13,6 +13,8 @@ kotlin {
 
 dependencies {
     implementation(project(":android-shim"))
+    // YouTube, with the engine the Android app has.
+    implementation(project(":yt-engine"))
     // Translates Dalvik bytecode (classes.dex inside .cs3) to JVM bytecode.
     implementation("de.femtopedia.dex2jar:dex-translator:2.4.38")
     implementation("org.ow2.asm:asm:9.10.1")
@@ -20,6 +22,7 @@ dependencies {
     implementation("com.github.weisj:jsvg:1.6.1")
     implementation("org.ow2.asm:asm-tree:9.10.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-javafx:1.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-rx3:1.11.0")
     // NewPipe Extractor, which the official app ships: extensions such as YoutubeProvider (official repository) use it.
     implementation("com.github.teamnewpipe:NewPipeExtractor:v0.27.1")
     // org.xmlpull.v1 is part of Android; extensions' settings screens reference it (42 of 587 scanned).

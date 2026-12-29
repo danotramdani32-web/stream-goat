@@ -182,7 +182,7 @@ private fun Details(api: MainAPI, r: LoadResponse) {
     // Asked again for a moment: right after loading, Play may not be laid out yet, and the selection stayed elsewhere.
     LaunchedEffect(Unit) {
         if (isTv && !FocusKeeper.returning) repeat(4) { i ->
-            if (runCatching { playFocus.requestFocus() }.isSuccess && i > 0) return@LaunchedEffect
+            if (playFocus.took() && i > 0) return@LaunchedEffect
             kotlinx.coroutines.delay(80)
         }
     }

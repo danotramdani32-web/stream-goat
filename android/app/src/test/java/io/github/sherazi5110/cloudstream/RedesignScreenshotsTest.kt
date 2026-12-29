@@ -39,6 +39,8 @@ abstract class RedesignShots(device: DeviceConfig, private val tv: Boolean) {
 
     @Before
     fun setUp() {
+        // The YouTube engine looks for an account on its own thread, which these drawings don't have: not the page's fault.
+        io.reactivex.rxjava3.plugins.RxJavaPlugins.setErrorHandler { }
         App::class.java.getDeclaredField("context").apply { isAccessible = true }.set(App, paparazzi.context)
         ThemeState.load()
         // The look in the screenshots you sent: glass, rose accent.

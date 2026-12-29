@@ -184,9 +184,10 @@ fun SearchScreen() {
     LaunchedEffect(hasResults) {
         if (!hasResults || !toFirstResult) return@LaunchedEffect
         try {
-            repeat(5) {
+            // About 1.5 s: a slow TV box needs a while to draw the first results.
+            repeat(25) {
                 if (!topFocused && FocusKeeper.rootHasFocus) return@LaunchedEffect
-                if (runCatching { firstResult.requestFocus() }.isSuccess) return@LaunchedEffect
+                if (firstResult.took()) return@LaunchedEffect
                 delay(60)
             }
         } finally { toFirstResult = false }

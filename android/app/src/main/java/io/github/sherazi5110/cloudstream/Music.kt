@@ -109,7 +109,9 @@ object Music {
     suspend fun loadYtMusic() {
         val home = runCatching { io.github.sherazi5110.cloudstream.yt.YtMusic.home() }
             .onFailure { android.util.Log.w("music", "YouTube Music home: $it") }.getOrNull() ?: return
-        val quick = home.firstOrNull { it.title.contains("quick picks", true) && it.songs.isNotEmpty() } ?: home.firstOrNull { it.songs.size >= 4 }
+        val quick = home.firstOrNull { it.title.contains("quick picks", true) && it.songs.isNotEmpty() } ?:
+            // No Quick picks of your own there: songs like your last one (see the Music tab) come first, if you've played any.
+            home.firstOrNull { it.songs.size >= 4 }?.takeIf { WebHistory.songs.items.isEmpty() }
         if (quick != null) ytmQuick = quick.songs
         ytmShelves = home.filter { it !== quick }
     }

@@ -466,7 +466,7 @@ private fun HomePage(openMood: (String) -> Unit) {
         if (Music.ytmShelves.isEmpty()) Music.shelves.forEachIndexed { i, (title, tracks) -> item(key = "yt|$i|$title") { Shelf(title, tracks) } }
         charts.forEach { c -> item(key = "chart|" + c.key) { Shelf(c.title, c.tracks) } }
         if (liked.isNotEmpty()) item { Shelf("Your liked songs", liked) }
-        if (Music.popular.isNotEmpty()) item { Shelf("Trending", Music.popular) }
+        if (Music.popular.isNotEmpty() && Music.ytmShelves.none { it.title == "Trending" }) item { Shelf("Trending", Music.popular) }
         if (downloads.isNotEmpty()) item { Shelf("Downloaded", downloads) }
         if (quick.isEmpty() && recent.isEmpty()) item {
             Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }

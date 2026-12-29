@@ -25,7 +25,7 @@ import java.util.concurrent.Executors
  */
 object StreamProxy {
     private data class Target(val url: String, val headers: Map<String, String>, val expiredOk: Boolean = false, val inline: String? = null,
-                              val key: Aes? = null, val pick: Pick? = null)
+                              val key: Aes? = null, val pick: Pick? = null, val refused: ((Int) -> Unit)? = null, val length: Long = 0)
 
     /** Told the qualities a stream offers (the player's Quality menu); says which one to play (null: all of them). */
     fun interface Pick { fun choose(master: HlsVariants.Master): HlsVariants.Variant? }
@@ -97,6 +97,86 @@ object StreamProxy {
         return "http://127.0.0.1:${s.address.port}/s/$id/${Disguise.segmentName(name)}"
     }
 
+    /**
+     * A big file fetched piece by piece (YouTube's video servers hand a file asked for as a whole over at walking pace,
+     * and at full speed in pieces). [refused] is told when the server won't give it (any more): 403, a link that ran out.
+     * [length] (ms): written into the file's head where the file leaves it out. YouTube's do, and VLC then ignores jumps
+     * and loses the sound that comes in a file of its own.
+     */
+    fun pieces(url: String, headers: Map<String, String>, refused: (Int) -> Unit, length: Long = 0): String {
+        val s = start()
+        val id = id("$url#pieces", headers)
+        targets[id] = Target(url, headers, refused = refused, length = length)
+        return "http://127.0.0.1:${s.address.port}/s/$id/video"
+    }
+
+    private const val PIECE = 8L shl 20
+    private val askedRange = Regex("bytes=(\\d+)-(\\d*)")
+    private val sentRange = Regex("bytes (\\d+)-(\\d+)/(\\d+)")
+
+    private fun servePieces(exchange: HttpExchange, target: Target, refused: (Int) -> Unit) {
+        val asked = exchange.requestHeaders.getFirst("Range")?.replace(" ", "")?.let { askedRange.matchEntire(it)?.groupValues }
+        val from = asked?.get(1)?.toLongOrNull() ?: 0L
+        val upTo = asked?.get(2)?.toLongOrNull() ?: Long.MAX_VALUE
+        val base = cleanHeaders(target.headers)
+        fun fetch(at: Long, end: Long) = app.baseClient.newCall(Request.Builder().url(target.url).headers((base + ("Range" to "bytes=$at-$end")).toHeaders()).build()).execute()
+        var at = from
+        var last = -1L
+        var tries = 0
+        var body: java.io.OutputStream? = null
+        while (last < 0 || at <= last) {
+            val response = try { fetch(at, minOf(at + PIECE - 1, if (last < 0) upTo else last)) } catch (e: java.io.IOException) {
+                if (++tries > 4) { if (body == null) exchange.sendResponseHeaders(502, -1) else throw e; return }
+                Thread.sleep(400L * tries); continue
+            }
+            response.use { r ->
+                if (r.code != 206 && r.code != 200) {
+                    if (r.code == 416 && body == null) { exchange.sendResponseHeaders(416, -1); return }
+                    if (r.code >= 500 && ++tries <= 4) { Thread.sleep(400L * tries); return@use }
+                    refused(r.code)
+                    if (body == null) exchange.sendResponseHeaders(r.code, -1) else throw java.io.IOException("HTTP ${r.code}")
+                    return
+                }
+                val input = r.body.byteStream()
+                // A server that doesn't do pieces sends it all: the part asked for is cut out of it.
+                if (r.code == 200 && at > 0) input.skipNBytes(at)
+                val out = body ?: run {
+                    val total = if (r.code == 206) sentRange.find(r.header("Content-Range").orEmpty())?.groupValues?.get(3)?.toLongOrNull() else r.header("Content-Length")?.toLongOrNull()
+                    if (total == null) { exchange.sendResponseHeaders(502, -1); return }
+                    last = minOf(upTo, total - 1)
+                    exchange.responseHeaders.add("Content-Type", r.header("Content-Type") ?: "application/octet-stream")
+                    exchange.responseHeaders.add("Accept-Ranges", "bytes")
+                    if (asked != null) exchange.responseHeaders.add("Content-Range", "bytes $from-$last/$total")
+                    if (exchange.requestMethod == "HEAD") {
+                        exchange.responseHeaders.add("Content-Length", (last - from + 1).toString())
+                        exchange.sendResponseHeaders(if (asked != null) 206 else 200, -1); return
+                    }
+                    exchange.sendResponseHeaders(if (asked != null) 206 else 200, last - from + 1)
+                    exchange.responseBody.also { body = it }
+                }
+                val buffer = ByteArray(64 * 1024)
+                while (at <= last) {
+                    val n = try { if (at == 0L && target.length > 0) input.readNBytes(buffer, 0, buffer.size).also { sayLength(buffer, it, target.length) }.let { if (it == 0) -1 else it } else input.read(buffer) } catch (e: java.io.IOException) { if (++tries > 4) throw e; Thread.sleep(400L * tries); return@use }
+                    if (n < 0) break
+                    val take = minOf(n.toLong(), last - at + 1).toInt()
+                    out.write(buffer, 0, take)
+                    at += take
+                    tries = 0
+                }
+            }
+        }
+    }
+
+    /** An MP4's head ([size] bytes of it) that says 0 for its length gets the real one, in place: nothing moves. */
+    internal fun sayLength(head: ByteArray, size: Int, ms: Long) {
+        val name = "mvhd".toByteArray()
+        val i = (4..minOf(size, 16 * 1024) - 32).firstOrNull { p -> name.indices.all { head[p + it] == name[it] } } ?: return
+        val b = java.nio.ByteBuffer.wrap(head, 0, size)
+        // Version 0: times in 4 bytes (made, changed, units per second, length); version 1: made, changed and length in 8.
+        if (head[i + 4].toInt() == 0) { if (b.getInt(i + 20) == 0) b.putInt(i + 20, (ms * b.getInt(i + 16) / 1000).toInt()) }
+        else if (b.getLong(i + 28) == 0L) b.putLong(i + 28, ms * b.getInt(i + 24) / 1000)
+    }
+
     /** Stable ids, so rewriting the same live playlist again doesn't grow the table. */
     private fun id(url: String, headers: Map<String, String>): String {
         val digest = MessageDigest.getInstance("SHA-256").digest((url + "\n" + headers.toSortedMap()).toByteArray())
@@ -115,6 +195,11 @@ object StreamProxy {
                     exchange.responseHeaders.add("Content-Type", k.type)
                     exchange.sendResponseHeaders(200, k.bytes.size.toLong()); exchange.responseBody.write(k.bytes); return
                 }
+            }
+            target.refused?.let { refused ->
+                // The player closing the connection (a seek, a stop) lands here too.
+                runCatching { servePieces(exchange, target, refused) }
+                return
             }
             target.inline?.let { text ->
                 if (target.pick != null) warm(text)

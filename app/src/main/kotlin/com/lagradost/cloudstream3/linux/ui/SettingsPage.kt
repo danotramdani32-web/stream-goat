@@ -58,6 +58,8 @@ class SettingsPage : StackPane(), Refreshable {
         Category("appearance", "Appearance", Icons.PALETTE, ::appearance),
         Category("playback", "Player", Icons.PLAY_CIRCLE, ::playback),
         Category("livetv", "Live TV", Icons.TV, ::liveTv),
+        Category("youtube", "YouTube", Icons.YOUTUBE, ::youTube),
+        Category("music", "Music", Icons.MUSIC_NOTE, ::music),
         Category("wetrakr", "WeTrakr sync", Icons.HISTORY, ::wetrakr),
         Category("metadata", "Metadata & integrations", Icons.SPARK, ::metadata),
         Category("network", "Network", Icons.NETWORK, ::network),
@@ -390,6 +392,49 @@ class SettingsPage : StackPane(), Refreshable {
                 row("Dim", "Darkens (or lightens) the wallpaper so text stays readable.", dim),
                 row("Blur", "Soft-focus the wallpaper.", Switch(Theme.wallpaperBlur) { Theme.wallpaperBlur = it }),
             ),
+        )
+    }
+
+    private fun tabSwitch(tab: Tab, on: Boolean, set: (Boolean) -> Unit) = Switch(on) { set(it); Nav.window.tabsChanged(tab, it) }
+
+    private fun youTube(): List<Node> {
+        val speeds = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+        return listOf(
+            section("YouTube",
+                row("YouTube tab", "Off hides the tab.", tabSwitch(Tab.YOUTUBE, Settings.showYouTube) { Settings.showYouTube = it }),
+                row("Account", if (com.lagradost.cloudstream3.linux.yt.Yt.signedIn) "Signed in${com.lagradost.cloudstream3.linux.yt.Yt.accountName?.let { " as $it" }.orEmpty()}: your home, subscriptions, history and playlists are your own." else "Sign in with a code on your phone for your own home page, subscriptions, history and playlists.",
+                    if (com.lagradost.cloudstream3.linux.yt.Yt.signedIn) button("Sign out", null, "btn-ghost", "btn-small") { ui.launch { com.lagradost.cloudstream3.linux.yt.Yt.signOut(); open("youtube") } }
+                    else button("Sign in", Icons.ACCOUNT, "btn-accent", "btn-small") { YtSignInSheet.open() })),
+            section("Playing",
+                row("Quality", "The highest quality videos start at. Auto picks what your connection handles. You can still change it in the player.",
+                    combo(listOf(0, 2160, 1440, 1080, 720, 480, 360, 240), Settings.ytQuality, { if (it == 0) "Auto" else "${it}p" }) { Settings.ytQuality = it }),
+                row("Captions", "Turn captions on when a video has them.", Switch(Settings.ytCaptions) { Settings.ytCaptions = it }),
+                row("Autoplay", "Play the next video when one ends.", Switch(Settings.ytAutoplay) { Settings.ytAutoplay = it }),
+                row("Speed", "How fast videos play.", combo(speeds, Settings.ytSpeed, { if (it == 1f) "Normal" else "${it.toString().removeSuffix(".0")}×" }) { Settings.ytSpeed = it })),
+        )
+    }
+
+    private fun music(): List<Node> {
+        val m = com.lagradost.cloudstream3.linux.Music
+        val presets = com.lagradost.cloudstream3.linux.EqPresets.names
+        val left = m.sleepAt.takeIf { it > 0 }?.let { ((it - System.currentTimeMillis()) / 60_000 + 1).coerceAtLeast(1) }
+        val timers = listOf(0, 15, 30, 45, 60, 90)
+        return listOf(
+            section("Music", row("Music tab", "Off hides the tab.", tabSwitch(Tab.MUSIC, Settings.showMusic) { Settings.showMusic = it; if (!it) m.stop() })),
+            section("Playback",
+                row("Audio quality", "High is the best there is; Normal is up to 160 kbps, with less data.", combo(listOf(true, false), Settings.musicHighQuality, { if (it) "High" else "Normal" }) { Settings.musicHighQuality = it }),
+                row("Autoplay", "Starts a radio mix when the queue ends.", Switch(Settings.musicAutoplay) { Settings.musicAutoplay = it }),
+                row("Keep music playing", "Music keeps playing while you use the rest of the app. It pauses when a video starts.", Switch(Settings.musicBackground) { Settings.musicBackground = it }),
+                row("Track transition", "A fade softens the join between songs.", combo(listOf(0, 2, 4, 6, 8), Settings.musicFade, { if (it == 0) "Off" else "Fade $it s" }) { Settings.musicFade = it; m.applySound() })),
+            section("Sound",
+                row("Playback speed", "Lyrics and progress follow the speed.", combo(listOf(0.75f, 0.9f, 1f, 1.1f, 1.25f, 1.5f), Settings.musicSpeed, { it.toString().removeSuffix(".0") + "×" }) { Settings.musicSpeed = it; m.applySound() }),
+                row("Equalizer", "Applied to the music player.", combo(listOf(-1) + presets.indices, Settings.musicEq, { if (it < 0) "Off" else presets[it] }) { Settings.musicEq = it; m.applySound() }),
+                row("Volume boost", "Plays music louder than the volume slider alone.", combo(listOf(100, 125, 150, 175, 200), Settings.musicBoost, { "$it %" }) { Settings.musicBoost = it; m.applySound() })),
+            section("Timer",
+                row("Sleep timer", if (left != null) "Pauses in about $left min." else "Pauses the music after the chosen time.",
+                    combo(timers, timers.minBy { kotlin.math.abs(it - (left ?: 0)) }, { if (it == 0) "Off" else "$it min" }) { m.sleepAt = if (it == 0) 0 else System.currentTimeMillis() + it * 60_000L })),
+            section("Charts", VBox(12.0, *musicChoices {}.toTypedArray()).pad(14.0, 16.0),
+                row("First-time setup", "Asks for your country and languages again when Music opens.", button("Run the setup again", null, "btn-ghost", "btn-small") { Settings.musicSetupDone = false; Nav.window.show(Tab.MUSIC) })),
         )
     }
 

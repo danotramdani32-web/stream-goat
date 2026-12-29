@@ -181,10 +181,16 @@ fun YtWatchScreen(screen: Screen.YtWatch) {
     }
 
     // Up next, with the rows YouTube sorts it into ("From this channel"…).
-    val groups = remember(meta) {
-        meta?.suggestions.orEmpty().map { g -> g.title.orEmpty() to g.mediaItems.orEmpty().map(Yt::item).filter { it.isVideo && !it.shorts }.distinctBy { it.videoId } }.filter { it.second.isNotEmpty() }
+    val rows = remember(meta) {
+        meta?.suggestions.orEmpty().map { g -> g.title.orEmpty().trim() to g.mediaItems.orEmpty().map(Yt::item).filter { it.isVideo && !it.shorts }.distinctBy { it.videoId } }.filter { it.second.isNotEmpty() }
     }
-    val next = remember(groups) { groups.flatMap { it.second }.distinctBy { it.videoId } }
+    val next = remember(rows) { rows.flatMap { it.second }.distinctBy { it.videoId } }
+    // They usually come without names: filters made from the videos then.
+    val groups = remember(rows) {
+        if (rows.count { it.first.isNotBlank() } >= 2) rows
+        else io.github.sherazi5110.cloudstream.yt.UpNextFilters.of(next.map { io.github.sherazi5110.cloudstream.yt.UpNextFilters.Video(it.channelId, it.subtitle, it.live, it.watched) },
+            meta?.author, meta?.channelId).map { (name, places) -> name to places.map(next::get) }
+    }
     YtWatchLayout(wide, Modifier.ytMediaKeys(player), stage, { Details(item, meta, scope) }, YtSide(meta != null, YtSession.metaFailed, meta?.commentsKey != null, meta?.commentsCount,
         meta?.newestCommentsKey != null, groups, next), comments, showComments, { showComments = it }) { Nav.replace(Screen.YtWatch(it)) }
 }
@@ -318,7 +324,7 @@ internal fun YtWatchLayout(wide: Boolean, keys: Modifier, stage: @Composable (Mo
 private fun NextFilters(names: List<String>, only: String?, onPick: (String?) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Up next", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
-        if (names.size > 1) androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (names.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             item(key = "all") { Chip("All", only == null, compact = true) { onPick(null) } }
             names.forEach { n -> item(key = "g$n") { Chip(n, only == n, compact = true) { onPick(n) } } }
         }

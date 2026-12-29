@@ -99,7 +99,9 @@ class TvScreensTest {
 
     /** Selects the node [id], or (rebuilt after a scroll) the one with the same [label]. False when it's gone. */
     private fun focusNode(id: Int, label: String?): Boolean {
-        val all = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes()
+        // Buttons, and what can be selected without being one (a player's timeline).
+        val all = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes() +
+            rule.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)).fetchSemanticsNodes()
         val n = all.firstOrNull { it.id == id } ?: all.firstOrNull { name(it) == label } ?: return false
         return runCatching {
             rule.onAllNodes(SemanticsMatcher("node ${n.id}") { it.id == n.id }).onFirst()
@@ -166,19 +168,22 @@ class TvScreensTest {
         (f.get(owner) as androidx.compose.runtime.MutableState<Any?>).value = value
     }
 
-    @Test fun `podcasts - the remote reaches the filters, the player's tabs and every control`() {
+    @Test fun `podcasts - the remote reaches the filters and the pill, and in the open player its tabs and every control`() {
         setState(PodcastPlayer, "show", Podcasts.Show(1, "Casefile True Crime", "Casefile Presents", null, null, "True Crime"))
         setState(PodcastPlayer, "episode", Podcasts.Episode("g", "Case 360", "Notes", 0, 4843, "https://example.invalid/a.mp3", null, null))
         try {
             show { PodcastsScreen() }
-            assertReached(reach(), listOf("Discover", "Following", "History", "Search podcasts", "All", "Subtitles", "Show notes", "Queue",
-                "Stop", "−15s", "Play", "+30s", "Speed", "Trim silence", "Sleep", "CC", "Turn on"))
-        } finally { setState(PodcastPlayer, "episode", null) }
+            assertReached(reach(), listOf("Discover", "Following", "History", "Search podcasts", "All", "Case 360", "Forward 30 seconds", "Play", "Close"))
+            podcastForTests(open = true); settle()
+            focusNode(-1, "Close player")   // the selection moves from the page into the player
+            assertReached(reach(startAt = "Close player"), listOf("Close player", "Full-screen subtitles", "Subtitles", "Show notes", "Queue",
+                "−15s", "Play", "+30s", "Speed", "Trim silence", "Sleep", "CC", "Turn on"))
+        } finally { podcastForTests(open = false); setState(PodcastPlayer, "episode", null) }
     }
 
-    @Test fun `podcasts with nothing playing - the queue tab and the filters`() {
+    @Test fun `podcasts with nothing playing - the filters and the topics`() {
         show { PodcastsScreen() }
-        assertReached(reach(), listOf("Discover", "Following", "History", "Subtitles", "Show notes", "Queue"))
+        assertReached(reach(), listOf("Discover", "Following", "History", "Search podcasts", "All", "Video podcasts"))
     }
 
     @Test fun `youtube - a stopped video's Retry and Report`() {
@@ -191,7 +196,14 @@ class TvScreensTest {
 
     @Test fun `settings - youtube section, inside the real settings screen`() {
         show { SettingsScreen() }
-        rule.onAllNodes(androidx.compose.ui.test.hasText("YouTube").and(hasClickAction())).onFirst().performClick(); settle()
+        // With the remote: the list of sections is longer than the screen.
+        waitFor { focused() != null }   // the screen selects its open section itself, a moment after it opens
+        repeat(20) { if (focused() != "General") { focusNode(-1, "General"); Thread.sleep(50) } }
+        assertTrue("the list of sections is selected: ${focused()}", focused() == "General")
+        val way = mutableListOf(focused())
+        while (focused() != "YouTube" && way.size < 30) { press(Key.DirectionDown); way += focused() }
+        assertTrue("▼ reaches the YouTube section: $way", focused() == "YouTube")
+        press(Key.DirectionCenter)
         assertReached(reach(startAt = "Auto"), listOf("Auto", "480p", "Captions", "Autoplay", "1.25x"))
     }
 
@@ -294,10 +306,11 @@ class TvScreensTest {
         PodcastPlayer.enqueue(show, e2)
         val ui = Class.forName("io.github.sherazi5110.cloudstream.ui.PodcastUi").getDeclaredField("INSTANCE").apply { isAccessible = true }.get(null)!!
         setState(ui, "dockTab", "queue")
+        podcastForTests(open = true)
         try {
             show { PodcastsScreen() }
             assertReached(reach(startAt = "Queue"), listOf("Queue", "Case 361", "Remove Case 361"))
-        } finally { PodcastPlayer.dequeue(e2); setState(ui, "dockTab", "subtitles"); setState(PodcastPlayer, "episode", null) }
+        } finally { podcastForTests(open = false); PodcastPlayer.dequeue(e2); setState(ui, "dockTab", "subtitles"); setState(PodcastPlayer, "episode", null) }
     }
 
     @Test fun `extensions - the buttons at the top`() {
