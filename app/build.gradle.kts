@@ -111,7 +111,7 @@ val packageDeb by tasks.registering(Exec::class) {
         addAll(listOf("--add-modules", listOf(
             "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http",
             "java.prefs", "java.scripting", "java.sql", "java.xml", "jdk.charsets", "jdk.crypto.ec",
-            "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
+            "jdk.dynalink", "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
         ).joinToString(",")))
         if (type == "deb") {
             addAll(listOf("--linux-shortcut", "--linux-menu-group", "AudioVideo;Video", "--linux-app-category", "video"))
@@ -157,7 +157,7 @@ val packageWindows by tasks.registering(Exec::class) {
             addAll(listOf("--add-modules", listOf(
                 "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http",
                 "java.prefs", "java.scripting", "java.sql", "java.xml", "jdk.charsets", "jdk.crypto.ec",
-                "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
+                "jdk.dynalink", "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
             ).joinToString(",")))
             application.applicationDefaultJvmArgs.forEach { addAll(listOf("--java-options", it)) }
         } else {
@@ -206,7 +206,7 @@ val packageMac by tasks.registering(Exec::class) {
             addAll(listOf("--add-modules", listOf(
                 "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http",
                 "java.prefs", "java.scripting", "java.sql", "java.xml", "jdk.charsets", "jdk.crypto.ec",
-                "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
+                "jdk.dynalink", "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
             ).joinToString(",")))
             application.applicationDefaultJvmArgs.forEach { addAll(listOf("--java-options", it)) }
         } else {

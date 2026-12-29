@@ -105,9 +105,11 @@ class DesktopApp : Application() {
          * drawn in the last moments and uploads it again) holds about one screen of posters on a Retina display.
          */
         private fun graphics() {
-            val memory = (java.lang.management.ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean)?.totalMemorySize ?: 0
+            // Java's own limit is a quarter of the computer's memory. (Not com.sun.management, which tells it exactly: the
+            // Java inside the installed app doesn't have that part, and the app didn't start.)
+            val memory = Runtime.getRuntime().maxMemory() * 4
             fun default(key: String, value: String) { if (System.getProperty(key) == null) System.setProperty(key, value) }
-            if (memory >= 7L shl 30) {
+            if (memory >= 6L shl 30) {
                 default("prism.maxvram", if (Os.isMac) "1g" else "512m")
                 default("prism.targetvram", if (Os.isMac) "512m" else "256m")
             }
