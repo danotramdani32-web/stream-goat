@@ -182,7 +182,7 @@ object Palette {
         ThemeMode.DARK -> Color(0xFF0C0C10)
         ThemeMode.AMOLED -> Color(0xFF000000)
         ThemeMode.MIDNIGHT -> Color(0xFF0A0F1C)
-        ThemeMode.GLASS -> Color(0xFF0B0820)
+        ThemeMode.GLASS -> ink(0.08f)
     })
     val rail: Color get() = tinted(when (mode) {
         ThemeMode.CINEMA -> Color(0xFF0A1014)
@@ -206,6 +206,8 @@ object Palette {
         ThemeMode.GLASS -> Color.White.copy(alpha = 0.13f)
     })
     val isGlass: Boolean get() = mode == ThemeMode.GLASS
+    /** Near-black with [t] of the accent in it: the glass theme's dark tones, all from the chosen colour (never a fixed purple). */
+    fun ink(t: Float): Color = androidx.compose.ui.graphics.lerp(Color(0xFF0B0B0C), accent, t)
     /** AMOLED black: pages stay pure black, with no coloured glow behind them. */
     val isAmoled: Boolean get() = mode == ThemeMode.AMOLED
     /** Bars, sheets and dialogs over pictures: see-through glass when blur is on, else solid. */
@@ -221,11 +223,11 @@ object Palette {
      * text on them (Live TV, YouTube).
      */
     fun pane(alpha: Float): Color = if (mode == ThemeMode.GLASS)
-        androidx.compose.ui.graphics.lerp(Color(0xFF120E24), accent, 0.22f).copy(alpha = alpha.coerceAtLeast(0.6f))
+        ink(0.24f).copy(alpha = alpha.coerceAtLeast(0.6f))
         else surface.copy(alpha = alpha)
 
     /** Solid content cards that need readable text whatever is behind (episode titles…): dark ink in glass. */
-    val card: Color get() = if (mode == ThemeMode.GLASS) Color(0xFF1A1532).copy(alpha = 0.92f) else surface.copy(alpha = 0.92f)
+    val card: Color get() = if (mode == ThemeMode.GLASS) ink(0.18f).copy(alpha = 0.92f) else surface.copy(alpha = 0.92f)
     val outline: Color get() = when (mode) {
         ThemeMode.GLASS -> Color.White.copy(alpha = 0.18f)
         ThemeMode.CINEMA -> Color(0xFF2B3C48)
@@ -267,19 +269,29 @@ private fun Color.luminance(): Float = androidx.compose.ui.graphics.Color(red, g
     0.2126f * ch(it.red) + 0.7152f * ch(it.green) + 0.0722f * ch(it.blue)
 }
 
-/** Liquid glass: soft light blobs in the accent and two companion colours over deep ink. */
+/** Liquid glass: soft light in the chosen colour (and its second one, when set) over near-black ink of the same colour. */
 @Composable
 fun GlassBackdrop(modifier: Modifier = Modifier) {
     val a = Palette.accent
+    val b = Palette.accent2.let { if (it == a) nearHue(a, -3f) else it }
+    val ink = listOf(Palette.ink(0.13f), Palette.ink(0.09f), Palette.ink(0.03f))
     androidx.compose.foundation.Canvas(modifier) {
-        drawRect(Brush.linearGradient(listOf(Color(0xFF0B0820), Color(0xFF120A2C), Color(0xFF070512))))
+        drawRect(Brush.linearGradient(ink))
         fun blob(cx: Float, cy: Float, r: Float, c: Color) = drawCircle(
             Brush.radialGradient(listOf(c, c.copy(alpha = 0f)), center = androidx.compose.ui.geometry.Offset(size.width * cx, size.height * cy), radius = size.maxDimension * r),
             radius = size.maxDimension * r, center = androidx.compose.ui.geometry.Offset(size.width * cx, size.height * cy))
-        blob(0.18f, 0.12f, 0.6f, a.copy(alpha = 0.55f))
-        blob(0.88f, 0.22f, 0.5f, Color(0xFF38BDF8).copy(alpha = 0.38f))
-        blob(0.62f, 1.05f, 0.65f, Color(0xFFEC4899).copy(alpha = 0.36f))
+        blob(0.62f, 1.05f, 0.65f, nearHue(a, 4f).copy(alpha = 0.30f))
+        blob(0.88f, 0.22f, 0.5f, b.copy(alpha = 0.30f))
+        blob(0.18f, 0.12f, 0.6f, a.copy(alpha = 0.46f))
     }
+}
+
+/** [c] turned a little around the colour wheel: a touch of depth that still reads as the same colour. */
+private fun nearHue(c: Color, degrees: Float): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(c.copy(alpha = 1f).toArgb(), hsv)
+    hsv[0] = (hsv[0] + degrees + 360f) % 360f
+    return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
 val Inter = FontFamily(

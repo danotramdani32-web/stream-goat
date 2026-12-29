@@ -43,6 +43,7 @@ object Images {
     private val memory = object : LinkedHashMap<String, Image>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Image>) = size > 500
     }
+    private val failed = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val diskDir by lazy { File(Platform.context.getCacheDir(), "images").apply { mkdirs() } }
 
     fun clearDisk() {
@@ -76,7 +77,8 @@ object Images {
             synchronized(memory) { memory[key] = image }
             if (view.userData == key) {
                 show(view, image, w, h)
-                FadeTransition(Duration.millis(220.0), view).apply { fromValue = 0.0; toValue = 1.0 }.play()
+                // Rows further down fill in quietly; only what's on screen fades in.
+                if (inWindow(view)) FadeTransition(Duration.millis(220.0), view).apply { fromValue = 0.0; toValue = 1.0 }.play()
             }
         }
         view.properties[JOB] = job
@@ -87,6 +89,12 @@ object Images {
             // Back on screen (e.g. after Back) with a download that was skipped meanwhile: try again.
             if (view.image == null && (view.properties[JOB] as? Job)?.isActive != true) (view.properties[RETRY] as? () -> Unit)?.invoke()
         }
+    }
+
+    private fun inWindow(view: ImageView): Boolean {
+        val scene = view.scene ?: return false
+        val b = view.localToScene(view.boundsInLocal) ?: return false
+        return b.maxY > 0 && b.minY < scene.height && b.maxX > 0 && b.minX < scene.width
     }
 
     private const val JOB = "cs.images.job"
@@ -102,12 +110,13 @@ object Images {
 
     /**
      * [url] decoded to cover [w]×[h] without cropping (show it with preserveRatio), e.g. a
-     * channel logo. Null when it can't be downloaded or decoded (SVG, broken links).
+     * channel logo. Null when it can't be downloaded or decoded (SVG, broken links), or isn't [wanted] any more
+     * when its turn comes (hundreds of channel logos otherwise hold up the pictures of the page opened next).
      */
-    suspend fun image(url: String, w: Double, h: Double): Image? {
+    suspend fun image(url: String, w: Double, h: Double, wanted: () -> Boolean = { true }): Image? {
         val key = "fit:$url@${w.toInt()}x${h.toInt()}"
         synchronized(memory) { memory[key] }?.let { return it }
-        val image = withContext(Dispatchers.IO) { fetch(url, null, w * scale, h * scale) { true } } ?: return null
+        val image = withContext(Dispatchers.IO) { fetch(url, null, w * scale, h * scale, wanted) } ?: return null
         synchronized(memory) { memory[key] = image }
         return image
     }
@@ -132,7 +141,14 @@ object Images {
     private suspend fun fetch(url: String, headers: Map<String, String>?, w: Double, h: Double, wanted: () -> Boolean): Image? = try {
         val bytes = readCached(url) ?: permits.withPermit {
             if (!withContext(Dispatchers.JavaFx) { wanted() }) return null
-            downloadSized(url, headers, w)?.also { writeCached(url, it) }
+            // Failed a moment ago (dead host, removed picture): don't hold a slot for it again on every visit.
+            if ((failed[url] ?: 0L) > System.currentTimeMillis() - 3 * 60_000L) return null
+            try {
+                downloadSized(url, headers, w)?.also { writeCached(url, it) }.also { if (it == null) failed[url] = System.currentTimeMillis() }
+            } catch (e: java.io.IOException) {
+                failed[url] = System.currentTimeMillis()
+                throw e
+            }
         } ?: return null
         decode(bytes, w, h)
     } catch (e: CancellationException) {
@@ -221,6 +237,12 @@ object Images {
     private fun readCached(url: String): ByteArray? = cacheFile(url).takeIf { it.exists() }?.readBytes()
 
     private fun writeCached(url: String, bytes: ByteArray) {
-        runCatching { cacheFile(url).writeBytes(bytes) }
+        // Written aside and moved in: another card reading the same picture never sees half a file.
+        runCatching {
+            val file = cacheFile(url)
+            val part = File.createTempFile("part", null, file.parentFile)
+            part.writeBytes(bytes)
+            if (!part.renameTo(file)) part.delete()
+        }
     }
 }

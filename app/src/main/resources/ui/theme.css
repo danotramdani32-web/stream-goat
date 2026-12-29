@@ -22,6 +22,12 @@
     -cs-bg-60: rgba(11, 11, 16, 0.6);
     -cs-bg-85: rgba(11, 11, 16, 0.85);
     -cs-bg-96: rgba(11, 11, 16, 0.96);
+    -cs-glass-tint: rgba(18, 18, 24, 0.66);
+    -cs-glass-bar: rgba(14, 14, 18, 0.97);
+    -cs-glass-bar-low: rgba(14, 14, 18, 0.93);
+    -cs-glass-pane: rgba(24, 24, 30, 0.96);
+    -cs-glass-pane-low: rgba(16, 16, 20, 0.97);
+    -cs-glass-glow: rgba(232, 25, 79, 0.10);
     -cs-good: #22c55e;
     -cs-bad: #ff4d5e;
 
@@ -527,13 +533,21 @@
 .glass .settings-nav-item:selected, .glass .text-field, .glass .search-field, .glass .combo-box {
     -fx-border-color: linear-gradient(to bottom, rgba(255,255,255,0.42), rgba(255,255,255,0.10) 40%, rgba(255,255,255,0.05));
 }
-.glass .card, .glass .sheet, .glass .ext-card, .glass .provider-card, .glass .dock {
+/* Panels on the page: see-through over the backdrop, light across the top, a trace of the theme colour at the bottom.
+   No shadow: they scroll, and a blurred shadow under each was drawn again for every frame. */
+.glass .card, .glass .ext-card, .glass .provider-card, .glass .dock {
     -fx-background-color:
-        linear-gradient(to bottom, rgba(255,255,255,0.13), rgba(255,255,255,0.05) 45%, rgba(255,255,255,0.03)),
-        -cs-surface;
-    -fx-effect: dropshadow(gaussian, rgba(4,2,20,0.45), 28, 0.12, 0, 10);
+        -cs-surface,
+        linear-gradient(to bottom, transparent 70%, -cs-glass-glow),
+        linear-gradient(to bottom, rgba(255,255,255,0.10), rgba(255,255,255,0.02) 32%, transparent 60%);
 }
-.glass .sheet { -fx-background-color: linear-gradient(to bottom, rgba(40,32,80,0.86), rgba(20,14,44,0.90)); }
+/* Over the page: dark glass of the theme colour, solid enough to read. */
+.glass .sheet {
+    -fx-background-color:
+        linear-gradient(to bottom, -cs-glass-pane, -cs-glass-pane-low),
+        linear-gradient(to bottom, rgba(255,255,255,0.10), rgba(255,255,255,0.02) 30%, transparent 60%);
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.50), 28, 0.12, 0, 10);
+}
 .glass .dock { -fx-background-radius: 26; -fx-border-radius: 26; }
 .glass .btn-ghost, .glass .chip {
     -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.16), rgba(255,255,255,0.06));
@@ -543,8 +557,7 @@
     -fx-background-color: linear-gradient(to bottom, derive(-cs-accent, 25%), -cs-accent);
     -fx-effect: dropshadow(gaussian, -cs-accent-glow, 16, 0.2, 0, 3);
 }
-.glass .poster-frame { -fx-effect: dropshadow(gaussian, rgba(4,2,20,0.55), 18, 0.15, 0, 8); }
-.glass .combo-box-popup .list-view { -fx-background-color: #1c1838; }
+.glass .poster-frame { -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.50), 14, 0.12, 0, 6); }
 .player-clock { -fx-text-fill: rgba(255,255,255,0.85); -fx-font-size: 13px; -fx-padding: 0 6 0 0; }
 .subtitle-preview {
     -fx-background-color: linear-gradient(to bottom right, #1f2937, #0f172a 60%, #312e81);
@@ -597,7 +610,7 @@
 }
 .topbar-actions { -fx-background-color: transparent; }
 .topbar-actions.solid { -fx-background-color: -cs-bg-96; -fx-border-color: transparent transparent -cs-line transparent; }
-.glass .topbar-actions.solid { -fx-background-color: rgba(14,10,32,0.80); -fx-border-color: transparent; }
+.glass .topbar-actions.solid { -fx-background-color: -cs-glass-bar-low; -fx-border-color: transparent; }
 .topbar.solid, .topbar-row.solid {
     -fx-background-color: -cs-bg-96;
     -fx-border-color: transparent transparent -cs-line transparent;
@@ -724,8 +737,7 @@
 /* glass versions */
 .glass .rail { -fx-background-color: transparent; }
 .glass .rail-pill { -fx-background-color: rgba(255,255,255,0.08); }
-.glass .topbar.solid, .glass .topbar-row.solid { -fx-background-color: rgba(18,12,40,0.78); -fx-border-color: transparent transparent rgba(255,255,255,0.14) transparent; }
-.glass .popover { -fx-background-color: linear-gradient(to bottom, rgba(44,36,88,0.95), rgba(22,16,48,0.96)); -fx-border-color: rgba(255,255,255,0.22); }
+.glass .popover { -fx-background-color: linear-gradient(to bottom, -cs-glass-pane, -cs-glass-pane-low), linear-gradient(to bottom, rgba(255,255,255,0.10), rgba(255,255,255,0.02) 30%, transparent 60%); }
 .glass .hero-full { -fx-background-color: transparent; }
 
 /* ================= 6.0.1: Live TV, watched controls, metadata ================= */
@@ -859,17 +871,17 @@
     -fx-border-insets: 0, 1;
 }
 .glass .context-menu, .glass .menu-item, .glass .tooltip, .glass .combo-box-popup .list-view, .glass .dialog-pane {
-    -fx-background-color: linear-gradient(to bottom, rgba(36,28,72,0.97), rgba(18,13,40,0.98));
+    -fx-background-color: linear-gradient(to bottom, -cs-glass-pane, -cs-glass-pane-low);
 }
 .glass .context-menu, .glass .tooltip {
     -fx-border-color: linear-gradient(to bottom right, rgba(255,255,255,0.45), rgba(255,255,255,0.06) 40%, rgba(255,255,255,0.16));
     -fx-background-radius: 14; -fx-border-radius: 14;
-    -fx-effect: dropshadow(gaussian, rgba(4,2,20,0.55), 24, 0.15, 0, 8);
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.55), 24, 0.15, 0, 8);
 }
 .glass .popover, .glass .sheet { -fx-text-fill: white; }
-/* The top bar over scrolled content fades out instead of ending in a hard line. */
+/* The top bar over scrolled content: nearly solid (nothing here can blur what is behind it), so its text always reads. */
 .glass .topbar.solid, .glass .topbar-row.solid {
-    -fx-background-color: linear-gradient(to bottom, rgba(14,10,32,0.92), rgba(14,10,32,0.70) 70%, rgba(14,10,32,0.0));
+    -fx-background-color: linear-gradient(to bottom, -cs-glass-bar, -cs-glass-bar-low);
     -fx-border-color: transparent;
 }
 
@@ -898,7 +910,7 @@
 .nav-clock { -fx-font-size: 14px; -fx-text-fill: -cs-muted; -fx-padding: 0 4 0 0; }
 /* Glass: glossy pills tinted with the theme colour, a bright rim and a shine across the top half. */
 .glass .nav-pill, .glass .nav-round {
-    -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.20) 0%, rgba(255,255,255,0.06) 48%, rgba(255,255,255,0.0) 52%, rgba(255,255,255,0.04) 100%), -cs-glass-tint;
+    -fx-background-color: -cs-glass-tint, linear-gradient(to bottom, rgba(255,255,255,0.20) 0%, rgba(255,255,255,0.06) 48%, rgba(255,255,255,0.0) 52%, rgba(255,255,255,0.04) 100%);
     -fx-border-color: linear-gradient(to bottom, rgba(255,255,255,0.50), rgba(255,255,255,0.10) 60%, rgba(255,255,255,0.22));
 }
 .glass .nav-round.active { -fx-background-color: -cs-accent; }
@@ -982,3 +994,11 @@
 /* The player's menus: the row the arrow keys are on (Enter picks it), a ring drawn inside the row. */
 .player-menu-row.highlighted { -fx-background-color: -cs-accent, #24242c; -fx-background-insets: 0, 2; -fx-background-radius: 10, 8; }
 .player-menu-row.active.highlighted { -fx-background-color: -cs-accent, derive(-cs-accent, -72%); }
+
+/* ---------- Extensions: one compact row each, in columns ---------- */
+.ext-row { -fx-background-color: -cs-surface; -fx-background-radius: 14; -fx-padding: 11 12 11 12; }
+.ext-row:hover { -fx-background-color: -cs-surface-2; }
+.glass .ext-row { -fx-border-color: rgba(255,255,255,0.10); -fx-border-radius: 14; }
+.ext-icon { -fx-background-color: -cs-surface-3; -fx-background-radius: 11; }
+.update-bar > .track { -fx-background-color: -cs-surface-3; -fx-background-radius: 999; -fx-background-insets: 0; }
+.update-bar > .bar { -fx-background-color: -cs-accent; -fx-background-radius: 999; -fx-background-insets: 0; -fx-padding: 4; }

@@ -1,6 +1,7 @@
 package com.lagradost.cloudstream3.linux.ui
 
 import com.lagradost.cloudstream3.linux.Library
+import com.lagradost.cloudstream3.newMovieSearchResponse
 import javafx.scene.Node
 import javafx.scene.layout.FlowPane
 import javafx.scene.layout.StackPane
@@ -14,10 +15,12 @@ import java.time.format.DateTimeFormatter
 class LibraryPage : StackPane(), Refreshable {
     private val tabs = ChipGroup { render() }
     private val body = VBox(20.0)
+    private val scroll = pageScroll(vbox(22.0, label("Library", "h2"), tabs, body).pad(22.0, 36.0, 40.0, 36.0))
+    private var drawn = -1
 
     init {
         tabs.setItems(listOf("Continue Watching", "My list", "History", "Downloads"))
-        children += pageScroll(vbox(22.0, label("Library", "h2"), tabs, body).pad(22.0, 36.0, 40.0, 36.0))
+        children += scroll
         Library.onChange { ui.launch { if (scene != null) render() } }
         // The Downloads tab rows update themselves; re-render only when one is added or removed.
         var count = -1
@@ -36,6 +39,11 @@ class LibraryPage : StackPane(), Refreshable {
 
     private fun render() {
         // The keyboard focus stays on the same row or card (e.g. after Mark as watched).
+        // Another tab starts at its top; the same one stays where it is.
+        val same = tabs.selected == drawn
+        drawn = tabs.selected
+        if (!same) scroll.vvalue = 0.0
+        val place = if (same && scene != null) Place.of(this) else null
         keepFocus(this) {
             body.children.setAll(when (tabs.selected) {
                 0 -> continueWatching()
@@ -44,6 +52,7 @@ class LibraryPage : StackPane(), Refreshable {
                 else -> DownloadsUi.page()
             })
         }
+        place?.restore(this)
     }
 
     private fun continueWatching(): Node {
@@ -64,10 +73,17 @@ class LibraryPage : StackPane(), Refreshable {
         if (items.isEmpty()) return emptyState(Icons.BOOKMARK_OUTLINE, "Your list is empty", "Use “Add to Library” on any title to keep it here.")
         return FlowPane(18.0, 22.0).apply {
             items.forEach { b ->
-                val watched = Library.lastWatched(b.apiName, b.url)?.finished == true
-                children += PosterCard(b.name, b.posterUrl, topLeft = if (watched) "✓ Watched" else null, topRight = b.apiName.take(14)) { Nav.open(b.apiName, b.url, b.name, b.posterUrl) }
+                children += PosterCard(b.name, b.posterUrl, topLeft = b.apiName.take(14), stamp = { stamp(b) }) { Nav.open(b.apiName, b.url, b.name, b.posterUrl) }
             }
         }
+    }
+
+    /** The same mark as on every other page (also when it was watched in another extension or on WeTrakr). */
+    private suspend fun stamp(b: com.lagradost.cloudstream3.linux.Bookmark): com.lagradost.cloudstream3.linux.WeTrakrSync.Stamp? {
+        val type = runCatching { com.lagradost.cloudstream3.TvType.valueOf(b.type.orEmpty()) }.getOrNull()
+        val item = com.lagradost.cloudstream3.linux.Engine.provider(b.apiName)?.newMovieSearchResponse(b.name, b.url, type ?: com.lagradost.cloudstream3.TvType.Movie, fix = false)
+        if (item != null) return com.lagradost.cloudstream3.linux.WeTrakrSync.stamp(item)
+        return if (Library.lastWatched(b.apiName, b.url)?.finished == true) com.lagradost.cloudstream3.linux.WeTrakrSync.Stamp.WATCHED else null
     }
 
     private fun history(): Node {

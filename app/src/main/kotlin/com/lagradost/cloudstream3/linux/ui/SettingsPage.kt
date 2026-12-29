@@ -71,16 +71,20 @@ class SettingsPage : StackPane(), Refreshable {
     private val index = mutableListOf<Triple<String, String, String>>()
     private val nav = VBox()
     private val body = VBox(26.0)
+    private val scroll = pageScroll(body.pad(6.0, 6.0, 40.0, 6.0))
     private val search = TextField().apply { promptText = "Search settings" }
     private var current = "appearance"
 
     init {
         nav.styleClass += "settings-nav"
         search.textProperty().addListener { _, _, q -> if (q.isBlank()) open(current) else showSearch(q) }
-        val left = VBox(14.0, label("Settings", "h2"), search, nav).apply { minWidth = 290.0; maxWidth = 290.0 }
-        val right = pageScroll(body.pad(6.0, 6.0, 40.0, 6.0))
+        // The list scrolls by itself when the window is shorter than it. Without that it pushed the whole page past the
+        // bottom of the window, and the settings next to it had nothing left to scroll either.
+        val list = pageScroll(nav.pad(0.0, 8.0, 24.0, 0.0)).apply { properties -= PAGE_SCROLL; VBox.setVgrow(this, Priority.ALWAYS) }
+        val left = VBox(14.0, label("Settings", "h2"), search, list).apply { minWidth = 298.0; maxWidth = 298.0; minHeight = 0.0 }
+        val right = scroll
         HBox.setHgrow(right, Priority.ALWAYS)
-        children += HBox(26.0, left, right).pad(22.0, 32.0, 0.0, 22.0)
+        children += HBox(26.0, left, right).pad(22.0, 32.0, 0.0, 22.0).apply { minHeight = 0.0 }
         buildIndex()
         renderNav()
         open(current)
@@ -101,6 +105,10 @@ class SettingsPage : StackPane(), Refreshable {
     }
 
     fun open(id: String) {
+        // Another section starts at its top; the same one drawn again (a setting changed) stays where it is.
+        if (id != current) { Place.forget(this); scroll.vvalue = 0.0 }
+        val same = id == current
+        val place = if (same && scene != null) Place.of(this) else null
         // Drawn again: the keyboard focus stays on the same control (a nav item, a colour), see keepFocus.
         keepFocus(this) {
             current = id
@@ -112,6 +120,7 @@ class SettingsPage : StackPane(), Refreshable {
                 vbox(0.0, label(parent.title, "faint", "small"), label(c.title, "h2")))
             body.children.setAll(listOf(title) + safeBuild(c))
         }
+        place?.restore(this)
     }
 
     /** One broken section (an unusual extension, a bad setting) must never keep Settings from opening. */
@@ -274,7 +283,7 @@ class SettingsPage : StackPane(), Refreshable {
         val presets = FlowPane(10.0, 10.0).apply {
             ThemePreset.entries.forEach { p ->
                 val bg = when (p.mode) {
-                    ThemeMode.GLASS -> "linear-gradient(to bottom right, ${p.accent}, #0b0820 70%)"
+                    ThemeMode.GLASS -> "linear-gradient(to bottom right, ${Theme.mix("#0b0b0c", p.accent, 0.75, 1.0)}, ${Theme.ink(p.accent, 0.14)} 75%)"
                     ThemeMode.LIGHT -> "#f4f4f7"
                     ThemeMode.AMOLED -> "#000000"
                     ThemeMode.MIDNIGHT -> "#0a0f1c"
@@ -299,7 +308,7 @@ class SettingsPage : StackPane(), Refreshable {
                     ThemeMode.AMOLED -> "#000000" to "#131316"
                     ThemeMode.MIDNIGHT -> "#0a0f1c" to "#18223a"
                     ThemeMode.LIGHT -> "#f4f4f7" to "#ffffff"
-                    ThemeMode.GLASS -> "linear-gradient(to bottom right, #6d28d9, #0ea5e9 60%, #ec4899)" to "rgba(255,255,255,0.28)"
+                    ThemeMode.GLASS -> "linear-gradient(to bottom right, ${Theme.mix("#0b0b0c", Theme.accent, 0.75, 1.0)}, ${Theme.ink(Theme.accent, 0.14)} 85%)" to "rgba(255,255,255,0.28)"
                 }
                 val swatch = StackPane(Region().apply {
                     style = "-fx-background-color: ${preview.second}; -fx-background-radius: 6;"
@@ -1090,8 +1099,8 @@ class SettingsPage : StackPane(), Refreshable {
                 button("Report", Icons.BUG, "btn-ghost", "btn-small") { GlitchWindow.reportWithoutPicture(Nav.window.stage) }),
         ),
         section("App updates",
-            row("Check for updates", "Small updates (only Stream Goat's own code changed) install from here and apply when the app restarts; " +
-                "bigger ones open the download page. You have ${AppInfo.VERSION} (build ${Updates.build}).", updateButton()),
+            row("Check for updates", "Updates install from inside the app: a small download, then a restart. When the small one doesn't fit, " +
+                "the full version is downloaded and its installer opened. You have ${AppInfo.VERSION} (build ${Updates.build}).", updateButton()),
             row("Check automatically", "Once a day when the app starts.", Switch(Settings.checkUpdates) { Settings.checkUpdates = it }),
             row("Test builds", "Get the newest test versions (may have bugs) instead of releases.", Switch(Settings.testBuilds) { Settings.testBuilds = it }),
             row("Release notes", Updates.RELEASES, button("Open", Icons.FILE, "btn-ghost", "btn-small") { openUrl(Updates.RELEASES) }),
@@ -1109,32 +1118,8 @@ class SettingsPage : StackPane(), Refreshable {
                 val result = runCatching { Updates.check(AppInfo.VERSION) }
                 check.isDisable = false
                 result.fold({ r ->
-                    when {
-                        r == null -> status.text = "You have the latest ${if (Settings.testBuilds) "test build" else "version"} (${AppInfo.VERSION})"
-                        r.patch != null -> {
-                            status.text = "${r.version}${r.build?.let { " ($it)" }.orEmpty()} is available: ${"%.1f".format(r.patch.size / 1048576.0)} MB"
-                            val update = button("Update", Icons.DOWNLOAD, "btn-primary", "btn-small") {}
-                            update.setOnAction {
-                                update.isDisable = true; check.isDisable = true
-                                ui.launch {
-                                    runCatching { Updates.install(r.patch) { f -> javafx.application.Platform.runLater { status.text = "Downloading… ${(f * 100).toInt()} %" } } }
-                                        .onSuccess {
-                                            status.text = "Installed. It's used from the next start."
-                                            box.children.setAll(status, button("Restart now", Icons.REFRESH, "btn-primary", "btn-small") { Updates.restart() })
-                                        }
-                                        .onFailure { e ->
-                                            status.text = "Couldn't update (${e.message ?: e}). Download it instead:"
-                                            box.children.setAll(status, button("Download", Icons.DOWNLOAD, "btn-ghost", "btn-small") { openUrl(r.url) })
-                                        }
-                                }
-                            }
-                            box.children.setAll(status, update, check)
-                        }
-                        else -> {
-                            status.text = "${r.version} is available (download the full version)"
-                            box.children.setAll(status, button("Download", Icons.DOWNLOAD, "btn-primary", "btn-small") { openUrl(r.url) }, check)
-                        }
-                    }
+                    if (r == null) status.text = "You have the latest ${if (Settings.testBuilds) "test build" else "version"} (${AppInfo.VERSION})"
+                    else box.children.setAll(label("${r.version}${if (Settings.testBuilds) r.build?.let { " ($it)" }.orEmpty() else ""}", "bold"), UpdateSteps(r))
                 }, { status.text = "Couldn't check: ${it.message ?: it}" })
             }
         }
@@ -1155,6 +1140,7 @@ class SettingsPage : StackPane(), Refreshable {
             Triple("Player", "F  or double-click", "Full screen"),
             Triple("Player", "S", "Sources"),
             Triple("Player", "C", "Subtitles (and online search)"),
+            Triple("Player", "Q", "Quality"),
             Triple("Player", "A", "Audio language and equalizer"),
             Triple("Player", "Z", "Picture menu: zoom, anime enhance, HDR colour fix"),
             Triple("Player", "Shift + Z", "Cycle zoom (fit, fill, stretch, …)"),

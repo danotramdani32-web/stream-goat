@@ -147,6 +147,7 @@ object Library {
             .also { stampIndex = it }
         return index["$apiName|$url"]
     }
+    fun finishedKeys(): Set<String> { titleFinished("", ""); return stampIndex.orEmpty().keys }
     @Volatile private var stampIndex: Map<String, Boolean>? = null
     init { listeners += { stampIndex = null } }
 

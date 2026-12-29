@@ -41,7 +41,7 @@ import kotlin.system.exitProcess
 
 object AppInfo {
     const val NAME = "Stream Goat"
-    const val VERSION = "14.0.4"
+    const val VERSION = "14.0.6"
     const val CREDIT = "Syed Ali Hamza"
 }
 
@@ -100,10 +100,26 @@ class DesktopApp : Application() {
     companion object {
         private var repoLink: String? = null
 
+        /**
+         * Room for pictures on the graphics card, before JavaFX starts. Its default (64 MB, then it throws out what wasn't
+         * drawn in the last moments and uploads it again) holds about one screen of posters on a Retina display.
+         */
+        private fun graphics() {
+            val memory = (java.lang.management.ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean)?.totalMemorySize ?: 0
+            fun default(key: String, value: String) { if (System.getProperty(key) == null) System.setProperty(key, value) }
+            if (memory >= 7L shl 30) {
+                default("prism.maxvram", if (Os.isMac) "1g" else "512m")
+                default("prism.targetvram", if (Os.isMac) "512m" else "256m")
+            }
+            // A picture as wide as a 5K display (the glass backdrop, the banner): 4096 is the default limit.
+            default("prism.maxTextureSize", "8192")
+        }
+
         fun launch(link: String?) {
             repoLink = link
             // JavaFX warns when loaded from the classpath; harmless for an application.
             Logger.getLogger("com.sun.javafx.application.PlatformImpl").level = Level.SEVERE
+            graphics()
             Application.launch(DesktopApp::class.java)
         }
     }
@@ -339,6 +355,15 @@ class AppWindow(val stage: Stage) : StackPane() {
     fun show(tab: Tab) {
         if (Profiles.isKids && !tab.forKids) return
         if (tab == Tab.LIVE && !LiveTv.availableToProfile) return
+        val leaving = backStack.lastOrNull() ?: pages[currentTab]
+        if (backStack.isEmpty() && tab == currentTab && leaving != null && leaving.scene != null) {
+            // The tab that's already open: to its top, as everywhere else.
+            Place.forget(leaving)
+            scrollToTop(leaving)
+            (leaving as? Refreshable)?.onShow()
+            return
+        }
+        if (backStack.isEmpty()) Place.save(leaving)
         backStack.forEach { (it as? Disposable)?.dispose() }
         backStack.clear()
         navItems[currentTab]?.styleClass?.remove("active")
@@ -347,6 +372,12 @@ class AppWindow(val stage: Stage) : StackPane() {
         val node = page(tab)
         setContent(node)
         (node as? Refreshable)?.onShow()
+        Place.back(node)
+    }
+
+    private fun scrollToTop(page: Node) {
+        (page.lookupAll(".scroll-pane").firstOrNull { it is javafx.scene.control.ScrollPane && it.properties[PAGE_SCROLL] == true }
+            as? javafx.scene.control.ScrollPane)?.let { animate(it.vvalueProperty(), 0.0, 260.0) }
     }
 
     /** Shows a page under the top bar; Home's banner runs underneath it, other pages start below. */
@@ -376,7 +407,7 @@ class AppWindow(val stage: Stage) : StackPane() {
 
     /** Opens a settings category directly. */
     fun openSettings(category: String) {
-        show(Tab.SETTINGS)
+        if (currentTab != Tab.SETTINGS || backStack.isNotEmpty() || pages[Tab.SETTINGS]?.scene == null) show(Tab.SETTINGS)
         (pages[Tab.SETTINGS] as? SettingsPage)?.open(category)
     }
 
@@ -397,6 +428,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         val below = backStack.lastOrNull() ?: pages[currentTab]
         val fromPage = below != null && isInside(scene?.focusOwner, below)
         saveFocus(below)
+        Place.save(below)
         backStack.addLast(node)
         setContent(node)
         // Opened from the page with the keyboard: carry on in the new page (its first control), not at the top bar's logo.
@@ -412,6 +444,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         setContent(node)
         (node as? Refreshable)?.onShow()
         restorePageFocus(node)
+        Place.back(node)
         return true
     }
 
@@ -493,7 +526,7 @@ class AppWindow(val stage: Stage) : StackPane() {
 
     /** While the player fills the window, hide everything else so JavaFX does no extra work. */
     fun enterPlayer(surface: Node) {
-        saveFocus(backStack.lastOrNull() ?: pages[currentTab])
+        (backStack.lastOrNull() ?: pages[currentTab]).let { saveFocus(it); Place.save(it) }
         layout.isVisible = false
         overlay.isVisible = false
         wallpaper.isVisible = false
@@ -510,6 +543,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         (visible as? Refreshable)?.onShow()
         // Back from the player: the keyboard focus is on what started it again (Play, the episode), not lost.
         restorePageFocus(visible)
+        Place.back(visible)
     }
 
     fun startup(repoLink: String?) {
@@ -594,11 +628,7 @@ class AppWindow(val stage: Stage) : StackPane() {
             if (Settings.checkUpdates && System.currentTimeMillis() - Updates.lastCheck > 20 * 3600_000L &&
                 System.getenv("CS_SCREENSHOT") == null) {
                 Updates.lastCheck = System.currentTimeMillis()
-                runCatching { Updates.check(AppInfo.VERSION) }.getOrNull()?.let { r ->
-                    if (r.patch != null) Toasts.show("Stream Goat ${r.version} is available (${"%.1f".format(r.patch.size / 1048576.0)} MB)",
-                        "Settings" to { show(Tab.SETTINGS) }, 15.0)
-                    else Toasts.show("Stream Goat ${r.version} is available", "Download" to { openUrl(r.url) }, 15.0)
-                }
+                runCatching { Updates.check(AppInfo.VERSION) }.getOrNull()?.let { UpdateSteps.popUp(it) }
             }
             Screenshots.runIfRequested(this@AppWindow)
         }

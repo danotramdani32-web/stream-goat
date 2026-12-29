@@ -71,7 +71,7 @@ class LiveTvPage : StackPane(), Refreshable, TopBarActions, Disposable {
     init {
         children += scroll
         scroll.vvalueProperty().addListener { _, _, _ -> onScroll() }
-        unsubscribe = LiveTv.onChange { javafx.application.Platform.runLater { if (scene != null) { renderHero(); renderBody() } } }
+        unsubscribe = LiveTv.onChange { javafx.application.Platform.runLater { if (scene != null) Place.keep(this) { renderHero(); renderBody() } } }
         StremioAddons.onChange { javafx.application.Platform.runLater { reload() } }
         reload()
     }
@@ -469,7 +469,12 @@ class LiveTvPage : StackPane(), Refreshable, TopBarActions, Disposable {
             started = true
             ui.launch {
                 for (url in ChannelLogos.candidates(c)) {
-                    val image = Images.image(url, size * 0.82, size * 0.82) ?: continue
+                    val image = Images.image(url, size * 0.82, size * 0.82) { tile.scene != null }
+                    if (image == null) {
+                        // Taken off the screen meanwhile: look again when it's back.
+                        if (tile.scene == null) { started = false; break }
+                        continue
+                    }
                     val view = ImageView(image).apply { isPreserveRatio = true; fitWidth = size * 0.82; fitHeight = size * 0.82; isSmooth = true }
                     tile.children.setAll(view)
                     tile.style = "-fx-background-color: rgba(255,255,255,0.94);"

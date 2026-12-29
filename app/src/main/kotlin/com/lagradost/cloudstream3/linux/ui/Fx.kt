@@ -14,7 +14,6 @@ import javafx.scene.control.ScrollPane
 import javafx.scene.control.Tooltip
 import javafx.scene.input.KeyCode
 import javafx.scene.input.KeyEvent
-import javafx.scene.input.ScrollEvent
 import javafx.scene.layout.HBox
 import javafx.scene.layout.Priority
 import javafx.scene.layout.Region
@@ -268,31 +267,6 @@ inline fun keepFocus(root: javafx.scene.Parent, fallback: () -> Node? = { null }
 
 fun animate(property: DoubleProperty, to: Double, millis: Double = 220.0) {
     Timeline(KeyFrame(Duration.millis(millis), KeyValue(property, to, Interpolator.EASE_BOTH))).play()
-}
-
-/**
- * Vertical page scrolling. JavaFX scrolls very little per wheel notch on Linux, so this
- * scrolls ~one card row per notch with a short ease, which feels like a browser.
- */
-fun pageScroll(content: Node): ScrollPane = ScrollPane(content).apply {
-    isFitToWidth = true
-    hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
-    vbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
-    var target = 0.0
-    var animation: Timeline? = null
-    vvalueProperty().addListener { _, _, v -> if (animation == null) target = v.toDouble() }
-    addEventFilter(ScrollEvent.SCROLL) { e ->
-        if (e.deltaY == 0.0 || e.isShiftDown) return@addEventFilter
-        val contentHeight = (this.content as Region).height - viewportBounds.height
-        if (contentHeight <= 0) return@addEventFilter
-        target = (target - e.deltaY * 3.2 / contentHeight).coerceIn(0.0, 1.0)
-        animation?.stop()
-        animation = Timeline(KeyFrame(Duration.millis(160.0), KeyValue(vvalueProperty(), target, Interpolator.EASE_OUT))).apply {
-            setOnFinished { animation = null }
-            play()
-        }
-        e.consume()
-    }
 }
 
 /** Opens a web page in the default browser. */

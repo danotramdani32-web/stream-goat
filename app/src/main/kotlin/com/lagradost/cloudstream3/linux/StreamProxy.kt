@@ -25,7 +25,10 @@ import java.util.concurrent.Executors
  */
 object StreamProxy {
     private data class Target(val url: String, val headers: Map<String, String>, val expiredOk: Boolean = false, val inline: String? = null,
-                              val key: Aes? = null)
+                              val key: Aes? = null, val pick: Pick? = null)
+
+    /** Told the qualities a stream offers (the player's Quality menu); says which one to play (null: all of them). */
+    fun interface Pick { fun choose(master: HlsVariants.Master): HlsVariants.Variant? }
 
     /** An AES-128 encrypted segment: the proxy decrypts it, so every player (the Stream Goat player can't) gets plain video. */
     internal class Aes(val keyUrl: String, val iv: ByteArray) {
@@ -41,7 +44,11 @@ object StreamProxy {
     private val skipResponse = setOf("transfer-encoding", "connection", "content-encoding", "content-length", "keep-alive")
 
     @Synchronized
-    private fun start(): HttpServer = server ?: HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 64).also {
+    private fun start(): HttpServer = server ?: run {
+        // Answers go out at once: small ones otherwise waited for the network's "more to come?" pause (40 ms each).
+        System.setProperty("sun.net.httpserver.nodelay", "true")
+        HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 64)
+    }.also {
         it.createContext("/s/") { exchange -> handle(exchange) }
         it.createContext("/web/") { exchange ->
             exchange.use {
@@ -75,14 +82,15 @@ object StreamProxy {
         return "$origin/web/$id"
     }
 
-    /** Returns a loopback URL that fetches [url] with [headers]. */
-    fun wrap(url: String, headers: Map<String, String>, expiredOk: Boolean = false): String = wrap(url, headers, expiredOk, null)
+    /** Returns a loopback URL that fetches [url] with [headers]; [pick] chooses the quality of an HLS stream with several. */
+    fun wrap(url: String, headers: Map<String, String>, expiredOk: Boolean = false, pick: Pick? = null): String = wrap(url, headers, expiredOk, null, pick)
 
-    private fun wrap(url: String, headers: Map<String, String>, expiredOk: Boolean, key: Aes?): String {
-        if (key == null && url.startsWith("data:", true)) wrapData(url, headers)?.let { return it }
+    private fun wrap(url: String, headers: Map<String, String>, expiredOk: Boolean, key: Aes?, pick: Pick? = null): String {
+        if (key == null && url.startsWith("data:", true)) wrapData(url, headers, pick)?.let { return it }
         val s = start()
         val id = id(url + (if (expiredOk) "#expired-ok" else "") + (key?.let { "#aes=$it" } ?: ""), headers)
-        targets[id] = Target(url, headers, expiredOk, key = key)
+        targets[id] = Target(url, headers, expiredOk, key = key, pick = pick)
+        if (pick != null) kept.remove(id)
         // Keep the original file name/extension: players use it to guess the format.
         val name = runCatching { URI(url).path.substringAfterLast('/') }.getOrNull().orEmpty()
             .ifBlank { "stream" }.let { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
@@ -99,7 +107,17 @@ object StreamProxy {
         exchange.use {
             val id = exchange.requestURI.path.removePrefix("/s/").substringBefore('/')
             val target = targets[id] ?: return exchange.sendResponseHeaders(404, -1)
+            // Fetched ahead (see warm)? Only what's asked for as a whole.
+            val ahead = exchange.requestHeaders.getFirst(AHEAD) != null
+            val whole = exchange.requestHeaders.getFirst("Range")?.let { it.replace(" ", "") == "bytes=0-" } ?: true
+            if (!ahead && whole && exchange.requestMethod == "GET") kept.remove(id)?.let { runCatching { it.get(20, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull() }?.let { k ->
+                if (System.currentTimeMillis() - k.at < KEEP_MS) {
+                    exchange.responseHeaders.add("Content-Type", k.type)
+                    exchange.sendResponseHeaders(200, k.bytes.size.toLong()); exchange.responseBody.write(k.bytes); return
+                }
+            }
             target.inline?.let { text ->
+                if (target.pick != null) warm(text)
                 val bytes = text.toByteArray()
                 exchange.responseHeaders.add("Content-Type", "application/vnd.apple.mpegurl")
                 exchange.sendResponseHeaders(200, bytes.size.toLong()); exchange.responseBody.write(bytes); return
@@ -122,7 +140,14 @@ object StreamProxy {
                         val text = stream.readBytes().toString(Charsets.UTF_8)
                         if (text.trimStart().startsWith("#EXTM3U")) {
                             logPlaylist(id, text)
-                            val bytes = rewrite(text, response.request.url.toString(), target.headers, target.expiredOk).toByteArray()
+                            val at = response.request.url.toString()
+                            val mine = rewrite(chosen(text, at, target.pick), at, target.headers, target.expiredOk)
+                            val bytes = mine.toByteArray()
+                            if (target.pick != null) {
+                                warm(mine)
+                                // mpv asks twice (to see what it is, then to play it).
+                                if (!ahead) kept[id] = java.util.concurrent.CompletableFuture.completedFuture(Kept("application/vnd.apple.mpegurl", bytes))
+                            }
                             exchange.responseHeaders.add("Content-Type", "application/vnd.apple.mpegurl")
                             exchange.sendResponseHeaders(response.code, bytes.size.toLong())
                             exchange.responseBody.write(bytes)
@@ -173,6 +198,69 @@ object StreamProxy {
         }
     }
 
+    /** Only the quality that's played, when the playlist offers several: every other one costs requests before the start. */
+    private fun chosen(text: String, baseUrl: String, pick: Pick?): String {
+        if (pick == null || "#EXT-X-STREAM-INF" !in text) return text
+        val master = HlsVariants.parse(text, baseUrl) ?: return text
+        return pick.choose(master)?.let { HlsVariants.single(master, it) } ?: text
+    }
+
+    private class Kept(val type: String, val bytes: ByteArray) { val at = System.currentTimeMillis() }
+    private val kept = ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<Kept?>>()
+    private const val KEEP_MS = 60_000L
+    private const val AHEAD = "X-Stream-Goat-Ahead"
+    private val aheadPool by lazy { Executors.newFixedThreadPool(8) { r -> Thread(r, "stream-ahead").apply { isDaemon = true } } }
+    private val aheadClient by lazy {
+        okhttp3.OkHttpClient.Builder().proxy(java.net.Proxy.NO_PROXY).connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
+
+    /**
+     * Fetches what the player is about to ask for. FFmpeg opens every audio language of a stream before the first
+     * picture, one after another: its playlist and first two segments (NetMirror has a dozen languages: 13 seconds on
+     * a server that answers in a quarter of a second). Here they're fetched side by side and wait for it.
+     * [playlist] is the rewritten master: its addresses are this proxy's own.
+     */
+    private fun warm(playlist: String) {
+        val now = System.currentTimeMillis()
+        kept.entries.removeIf { (_, f) -> f.isDone && (runCatching { f.getNow(null) }.getOrNull()?.at ?: 0L) < now - KEEP_MS }
+        val lines = playlist.lines()
+        if (lines.none { it.startsWith("#EXT-X-STREAM-INF") }) return
+        val lists = lines.filter { it.startsWith("#EXT-X-MEDIA") && "TYPE=AUDIO" in it }.mapNotNull { uriAttribute.find(it)?.groupValues?.get(1) } +
+            lines.filter { it.startsWith("http://127.0.0.1") }
+        if (lists.size !in 2..40) return
+        lists.distinct().forEach { list ->
+            ahead(list) { k ->
+                val text = k.bytes.toString(Charsets.UTF_8)
+                // Pieces of one big file, or a live channel (it starts further on): only the playlist.
+                if (!text.startsWith("#EXTM3U") || "#EXT-X-BYTERANGE" in text || "#EXT-X-ENDLIST" !in text) return@ahead
+                val all = text.lines()
+                (listOfNotNull(all.firstOrNull { it.startsWith("#EXT-X-MAP") }?.let { uriAttribute.find(it)?.groupValues?.get(1) }) +
+                    all.filter { it.startsWith("http://127.0.0.1") }.take(2)).forEach { ahead(it) {} }
+            }
+        }
+    }
+
+    private fun ahead(url: String, then: (Kept) -> Unit) {
+        val id = url.substringAfter("/s/", "").substringBefore('/').ifEmpty { return }
+        val future = java.util.concurrent.CompletableFuture<Kept?>()
+        if (kept.putIfAbsent(id, future) != null) return
+        aheadPool.execute {
+            val got = runCatching {
+                aheadClient.newCall(Request.Builder().url(url).header(AHEAD, "1").build()).execute().use { r ->
+                    if (r.code != 200) return@use null
+                    val source = r.body.source()
+                    // A very big first segment isn't held in memory: the player reads it itself.
+                    if (source.request(AHEAD_MAX + 1)) null else Kept(r.header("Content-Type") ?: "application/octet-stream", source.readByteArray())
+                }
+            }.getOrNull()
+            if (got == null) kept.remove(id, future)
+            future.complete(got)
+            got?.let { runCatching { then(it) } }
+        }
+    }
+    private const val AHEAD_MAX = 16L * 1024 * 1024
+
     private fun copyHeaders(response: okhttp3.Response, exchange: HttpExchange) {
         response.headers.forEach { (name, value) ->
             if (name.lowercase() !in skipResponse) exchange.responseHeaders.add(name, value)
@@ -188,12 +276,12 @@ object StreamProxy {
 
     /** Points every URI in an HLS playlist (segments, variants, keys, maps) back at the proxy. */
     /** A playlist given as a data: address (NetMirror): served from here, its segments fetched with [headers]. */
-    fun wrapData(url: String, headers: Map<String, String>): String? {
+    fun wrapData(url: String, headers: Map<String, String>, pick: Pick? = null): String? {
         val text = DataUrl.decode(url)?.takeIf { it.trimStart('\uFEFF', ' ', '\r', '\n').startsWith("#EXTM3U") } ?: return null
         val s = start()
         val id = id(url, headers)
         val base = headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value ?: "https://localhost/"
-        targets[id] = Target(url, headers, inline = rewrite(text, base, headers))
+        targets[id] = Target(url, headers, inline = rewrite(chosen(text, base, pick), base, headers), pick = pick)
         return "http://127.0.0.1:${s.address.port}/s/$id/playlist.m3u8"
     }
 

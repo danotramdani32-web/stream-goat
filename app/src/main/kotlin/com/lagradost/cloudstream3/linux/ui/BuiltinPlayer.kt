@@ -7,6 +7,8 @@ import com.lagradost.cloudstream3.USER_AGENT
 import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.linux.AppDirs
 import com.lagradost.cloudstream3.linux.Engine
+import com.lagradost.cloudstream3.linux.DataUrl
+import com.lagradost.cloudstream3.linux.HlsVariants
 import com.lagradost.cloudstream3.linux.Library
 import com.lagradost.cloudstream3.linux.OnlineSubtitles
 import com.lagradost.cloudstream3.linux.Picture
@@ -150,63 +152,101 @@ class BuiltinPlayer(
     private val bottom: Node
     private val menu = PlayerMenu()
 
-    // ---------- qualities inside one source (an HLS link with 4K / 1080p / 720p… in it) ----------
-    private var master: com.lagradost.cloudstream3.linux.HlsVariants.Master? = null
-    private var pinned: com.lagradost.cloudstream3.linux.HlsVariants.Variant? = null
-    private val qualityButton: javafx.scene.Node = iconButton(Icons.TUNE, "Quality (Q)") { showQuality() }.apply { isVisible = false; isManaged = false }
+    // ---------- quality: those inside one source (an HLS link with 4K / 1080p / 720p… in it), then the other sources' ----------
+    private var master: HlsVariants.Master? = null
+    /** The quality playing out of [master] (null: the player adapts by itself). */
+    private var playingVariant: HlsVariants.Variant? = null
+    /** Picked in the Quality menu: kept for the next source and episode of this playback too. Null: Settings → Player. */
+    private var wantedHeight: Int? = null
+    private val qualityButton: javafx.scene.Node = iconButton(Icons.TUNE, "Quality (Q)") { showQuality() }
 
-    /** Reads the source's master playlist in the background; the Quality button shows when it has 2+ qualities. */
+    /** The stream says which qualities it has: remembers them for the menu and answers with the one to play. */
+    private fun chooser(link: ExtractorLink) = StreamProxy.Pick { m ->
+        val v = HlsVariants.pick(m, wantedHeight ?: Settings.preferredQuality)
+        Platform.runLater { found(link, m, v) }
+        v
+    }
+
+    private fun found(link: ExtractorLink, m: HlsVariants.Master, playing: HlsVariants.Variant?) {
+        if (current !== link) return
+        master = m
+        playingVariant = playing
+        sourceChip.text = playing?.let { "${link.name.replace(qualityWord, "").trim(' ', '-', '·')} · ${it.label}" } ?: chipText(link)
+        if (menu.isVisible && menu.kind == "quality") showQuality()
+    }
+    private val qualityWord = Regex("\\b(2160|1440|1080|720|576|480|360|240)p\\b|\\b4K\\b", RegexOption.IGNORE_CASE)
+
+    private fun chipText(link: ExtractorLink): String {
+        val quality = Qualities.getStringByInt(link.quality)
+        return if (quality.isBlank() || link.name.contains(quality, true)) link.name else "${link.name} · $quality"
+    }
+
+    /** VLC reads streams itself: their qualities are looked up on the side. */
     private fun findQualities(link: ExtractorLink) {
-        master = null; pinned = null
-        qualityButton.isVisible = false; qualityButton.isManaged = false
-        if (!(link.type == com.lagradost.cloudstream3.utils.ExtractorLinkType.M3U8 || link.url.substringBefore('?').endsWith(".m3u8"))) return
+        if (!isHls(link)) return
+        val headers = link.getAllHeaders()
         Thread({
             val m = runCatching {
-                val req = okhttp3.Request.Builder().url(link.url).apply {
-                    link.getAllHeaders().forEach { (k, v) -> header(k, v) }
-                    if (link.getAllHeaders().keys.none { it.equals("user-agent", true) }) header("User-Agent", USER_AGENT)
-                }.build()
-                com.lagradost.cloudstream3.app.baseClient.newCall(req).execute().use { r ->
-                    if (!r.isSuccessful) null else com.lagradost.cloudstream3.linux.HlsVariants.parse(r.body.string().take(512 * 1024), r.request.url.toString())
+                DataUrl.decode(link.url)?.let { text ->
+                    HlsVariants.parse(text, headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value ?: "https://localhost/")
+                } ?: run {
+                    val req = okhttp3.Request.Builder().url(link.url).apply {
+                        StreamProxy.cleanHeaders(headers).forEach { (k, v) -> header(k, v) }
+                        if (headers.keys.none { it.equals("user-agent", true) }) header("User-Agent", USER_AGENT)
+                    }.build()
+                    com.lagradost.cloudstream3.app.baseClient.newCall(req).execute().use { r ->
+                        if (!r.isSuccessful) null else HlsVariants.parse(r.body.string().take(512 * 1024), r.request.url.toString())
+                    }
                 }
             }.getOrNull()
-            javafx.application.Platform.runLater {
-                if (current === link && m != null) { master = m; qualityButton.isVisible = true; qualityButton.isManaged = true }
-            }
+            Platform.runLater { if (m != null) found(link, m, null) }
         }, "hls-qualities").apply { isDaemon = true }.start()
     }
 
+    /** Always there: what this source offers, then the other sources by quality. */
     private fun showQuality() {
-        val m = master ?: return
-        menu.open("quality", "Quality", listOf(PlayerMenu.Item("Auto (adapts to your connection)", active = pinned == null) { setQuality(null); menu.close() }) +
-            m.variants.map { v -> PlayerMenu.Item(v.label + (v.bandwidth?.let { " · ${it / 1000} kbps" } ?: ""), active = v == pinned) { setQuality(v); menu.close() } })
+        val items = mutableListOf<PlayerMenu.Item>()
+        val m = master
+        if (m != null) {
+            val auto = when {
+                engine.kind == EngineKind.VLC -> "adapts to your connection"
+                Settings.preferredQuality > 0 -> "up to ${Settings.preferredQuality}p, from Settings"
+                else -> "the best there is"
+            }
+            items += PlayerMenu.Item("Auto", hint = auto, active = wantedHeight == null) { setQuality(null); menu.close() }
+            m.variants.forEach { v ->
+                items += PlayerMenu.Item(v.label, hint = v.bandwidth?.let { "%.1f Mbit/s".format(it / 1e6) }, active = wantedHeight != null && v == playingVariant) { setQuality(v); menu.close() }
+            }
+        } else {
+            val now = Qualities.getStringByInt(current.quality).ifBlank { null } ?: video.sourceH.takeIf { it > 0 }?.let { "${it}p" }
+            items += PlayerMenu.Item(now ?: "This source", hint = "the only quality of this source", active = true, enabled = false) {}
+        }
+        // The best working source of each other quality.
+        val others = sources.ranked().filter { it.url != current.url && it.url !in failed && it.quality > 0 }.distinctBy { it.quality }.sortedByDescending { it.quality }
+        if (others.isNotEmpty()) items += PlayerMenu.Item("Other sources", enabled = false) {}
+        others.forEach { link ->
+            items += PlayerMenu.Item(Qualities.getStringByInt(link.quality).ifBlank { "${link.quality}p" }, hint = link.name) { menu.close(); switchTo(link) }
+        }
+        menu.open("quality", "Quality", items)
     }
 
     /** Plays the same source at one quality (or back to Auto), from the same moment. */
-    private fun setQuality(v: com.lagradost.cloudstream3.linux.HlsVariants.Variant?) {
+    private fun setQuality(v: HlsVariants.Variant?) {
         val m = master ?: return
         val link = current
-        val at = position
-        pinned = v
-        if (v == null) { val keep = m; open(link, at); master = keep; pinned = null; qualityButton.isVisible = true; qualityButton.isManaged = true; return }
-        // A copy of the master with only this quality (and its audio), saved as a file VLC opens; addresses that
+        val at = position.takeIf { it > 1000 }
+        wantedHeight = v?.let { it.height ?: 0 }
+        flash(v?.label ?: "Auto quality")
+        // mpv gets the one-quality playlist from the local proxy (see chooser).
+        if (engine.kind == EngineKind.MPV || v == null) { open(link, at); return }
+        // VLC: a copy of the master with only this quality (and its audio), saved as a file it opens; addresses that
         // need headers go through the local proxy.
         val headers = link.getAllHeaders()
-        sourceChip.text = "${link.name} · ${v.label}"
-        if (engine.kind == EngineKind.MPV) {
-            // mpv gets streams from the local proxy: the one-quality playlist is served there.
-            val all = headers.toMutableMap().apply { if (keys.none { it.equals("user-agent", true) }) put("User-Agent", USER_AGENT) }
-            val text = com.lagradost.cloudstream3.linux.HlsVariants.single(m, v) { u -> u }
-            val data = "data:application/vnd.apple.mpegurl;base64," + java.util.Base64.getEncoder().encodeToString(text.toByteArray())
-            val url = StreamProxy.wrapData(data, all) ?: return onError()
-            if (!engine.open(url, emptyList(), at.takeIf { it > 1000 })) onError()
-            return
-        }
         val needsProxy = headers.keys.any { !it.equals("referer", true) && !it.equals("user-agent", true) }
-        val text = com.lagradost.cloudstream3.linux.HlsVariants.single(m, v) { u -> if (needsProxy) com.lagradost.cloudstream3.linux.StreamProxy.wrap(u, headers) else u }
+        val text = HlsVariants.single(m, v) { u -> if (needsProxy) StreamProxy.wrap(u, headers) else u }
         val file = java.io.File.createTempFile("quality-", ".m3u8").apply { deleteOnExit(); writeText(text) }
-        val opts = mrl(link).second
-        if (!engine.open(file.toURI().toString(), opts, at.takeIf { it > 1000 })) onError()
+        found(link, m, v)
+        if (!engine.open(file.toURI().toString(), mrl(link).second, at)) onError()
     }
     private val hideTimer = PauseTransition(Duration.seconds(2.8)).apply { setOnFinished { hideControls() } }
     private var controlsVisible = true
@@ -272,7 +312,16 @@ class BuiltinPlayer(
             if (menu.isVisible) { menu.close(); return@setOnMouseClicked }
             if (e.clickCount == 2) toggleFullscreen() else togglePause()
         }
-        video.setOnScroll { e: ScrollEvent -> setVolume(volume.value.toInt() + if (e.deltaY > 0) 5 else -5) }
+        // 5% a notch. A trackpad sends dozens of small steps (and momentum after them): a swipe across it is about 30%.
+        var steps = 0.0
+        video.setOnScroll { e: ScrollEvent ->
+            if (e.isInertia || e.deltaY == 0.0) return@setOnScroll
+            steps += if (Wheel.precise(e)) e.deltaY / 10 else if (e.deltaY > 0) 5.0 else -5.0
+            val whole = steps.toInt()
+            if (whole == 0) return@setOnScroll
+            steps -= whole
+            setVolume(volume.value.toInt() + whole)
+        }
         menu.onClosed = { scheduleHide() }
 
         sources.onUpdate { Platform.runLater { onSourcesChanged() } }
@@ -306,13 +355,13 @@ class BuiltinPlayer(
             play()
         }
         current = link
-        findQualities(link)
+        master = null
+        playingVariant = null
         com.lagradost.cloudstream3.linux.Glitch.screen = "Player: $title (${api.name})"
         com.lagradost.cloudstream3.linux.Glitch.playing = "$title (${api.name}), source ${link.name} [${link.type}] from " +
             (runCatching { java.net.URI(link.url).host }.getOrNull() ?: "?")
         spinner.isVisible = true
-        val quality = Qualities.getStringByInt(link.quality)
-        sourceChip.text = if (quality.isBlank() || link.name.contains(quality, true)) link.name else "${link.name} · $quality"
+        sourceChip.text = chipText(link)
         val (url, options) = mrl(link)
         val opts = options.toMutableList()
         // macOS: VLC's Mac build doesn't sharpen when it upscales (measured: slightly softer), so it's left off there.
@@ -336,6 +385,7 @@ class BuiltinPlayer(
         }
         enginesTried.getOrPut(link.url) { mutableSetOf() } += engine.kind
         val target = if (engine.kind == EngineKind.MPV) streamUrl(link) else url
+        if (engine.kind != EngineKind.MPV) findQualities(link)
         com.lagradost.cloudstream3.linux.Glitch.step("Playing ${link.name} with ${engine.kind.label}")
         if (!engine.open(target, opts, startAt)) {
             onError()
@@ -550,7 +600,7 @@ class BuiltinPlayer(
         if (url.startsWith("file:")) return url
         val headers = link.getAllHeaders().toMutableMap()
         if (headers.keys.none { it.equals("user-agent", true) }) headers["User-Agent"] = USER_AGENT
-        val wrapped = StreamProxy.wrap(url, headers, link.name == com.lagradost.cloudstream3.linux.LiveApi.EXPIRED)
+        val wrapped = StreamProxy.wrap(url, headers, link.name == com.lagradost.cloudstream3.linux.LiveApi.EXPIRED, chooser(link))
         return if (isHls(link)) wrapped.substringBeforeLast('/') + "/playlist.m3u8" else wrapped
     }
 
@@ -625,6 +675,7 @@ class BuiltinPlayer(
     private fun onSourcesChanged() {
         if (finished) return
         if (menu.isVisible && menu.kind == "sources") showSources()
+        if (menu.isVisible && menu.kind == "quality") showQuality()
         if (retryWhenAvailable) sources.ranked().firstOrNull { it.url !in failed }?.let {
             retryWhenAvailable = false
             switchTo(it)
@@ -1137,6 +1188,7 @@ class BuiltinPlayer(
             KeyCode.ESCAPE, KeyCode.BACK_SPACE -> back()
             KeyCode.S -> if (e.isShiftDown) screenshot() else showSources()
             KeyCode.C -> showSubtitles()
+            KeyCode.Q -> showQuality()
             KeyCode.A -> showAudio()
             // Z: the Picture menu (zoom, anime enhance, HDR); Shift+Z cycles the zoom; E: anime enhance on/off.
             KeyCode.Z -> if (e.isShiftDown) cycleZoom() else showZoom()

@@ -24,6 +24,7 @@ class TopBar(private val window: AppWindow) : VBox() {
     private val clock = label("", "nav-clock")
     private var page: Node? = null
     private var tab = Tab.HOME
+    private var solid = false
     private val actionRow = hbox(10.0, actions).pad(0.0, 40.0, 0.0, 40.0)
 
     init {
@@ -47,6 +48,8 @@ class TopBar(private val window: AppWindow) : VBox() {
         minHeight = HEIGHT; prefHeight = HEIGHT; maxHeight = HEIGHT
         isPickOnBounds = false
         row.isPickOnBounds = false
+        // Kept as a picture: its icons, gradients and shadows were drawn again for every frame of the page moving below.
+        isCache = true
         render()
         val ticker = javafx.animation.Timeline(javafx.animation.KeyFrame(javafx.util.Duration.seconds(20.0), { tickClock() }))
         ticker.cycleCount = javafx.animation.Animation.INDEFINITE
@@ -106,6 +109,9 @@ class TopBar(private val window: AppWindow) : VBox() {
 
     /** The bar (and the controls row when it shows) get a solid background over scrolled content. */
     fun setSolid(solid: Boolean) {
+        // Asked on every scroll step: taking the class off and on again restyled the whole bar each time.
+        if (solid == this.solid) return
+        this.solid = solid
         for (n in children) { n.styleClass.remove("solid"); if (solid) n.styleClass += "solid" }
     }
 

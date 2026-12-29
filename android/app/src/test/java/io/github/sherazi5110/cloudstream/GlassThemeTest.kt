@@ -23,6 +23,12 @@ internal fun setMode(m: ThemeMode) {
     (ThemeState::class.java.getDeclaredField("mode\$delegate").apply { isAccessible = true }.get(ThemeState) as androidx.compose.runtime.MutableState<ThemeMode>).value = m
 }
 
+/** The accent without saving it. */
+internal fun setAccent(hex: String) {
+    @Suppress("UNCHECKED_CAST")
+    (ThemeState::class.java.getDeclaredField("accentHex\$delegate").apply { isAccessible = true }.get(ThemeState) as androidx.compose.runtime.MutableState<String>).value = hex
+}
+
 /** The liquid glass theme: panels must stay dark glass with readable text (they used to turn white). */
 class GlassThemeTest {
     @get:Rule
@@ -37,7 +43,17 @@ class GlassThemeTest {
     }
 
     @After
-    fun tearDown() { setMode(ThemeMode.DARK) }
+    fun tearDown() { setMode(ThemeMode.DARK); setAccent(io.github.sherazi5110.cloudstream.ui.Accent.GOLD.hex) }
+
+    /** Every dark tone comes from the chosen colour: a red theme has no blue cast, a green one no purple. */
+    @Test fun toneFollowsAccent() {
+        val p = io.github.sherazi5110.cloudstream.ui.Palette
+        setAccent("#e8194f")
+        for (c in listOf(p.background, p.pane(1f), p.panel, p.card)) org.junit.Assert.assertTrue("$c", c.red > c.blue && c.red > c.green)
+        setAccent("#22c55e")
+        for (c in listOf(p.background, p.pane(1f), p.panel, p.card)) org.junit.Assert.assertTrue("$c", c.green > c.red && c.green > c.blue)
+    }
+
 
     @Test fun tabletHome() = paparazzi.snapshot("glass-tablet-home") { CloudStreamTheme { AppRoot() } }
 
