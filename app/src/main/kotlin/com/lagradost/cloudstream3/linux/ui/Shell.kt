@@ -32,7 +32,7 @@ class TopBar(private val window: AppWindow) : VBox() {
         // buttons on the right. The page's own controls (Home's extension picker, Live TV's sources and search) sit
         // on a row of their own under it, so they never squeeze the tabs.
         // The app's logo (it also goes Home), not a second Home button next to the Home tab.
-        val home = StackPane(Logo(40.0)).apply { styleClass += "nav-logo"; onClick { window.show(Tab.HOME) }; tooltip("Home") }
+        val home = StackPane(Logo(40.0, round = true)).apply { styleClass += "nav-logo"; onClick { window.show(Tab.HOME) }; tooltip("Home") }
         val word = hbox(4.0, label("Stream", "nav-word"), label("Goat", "nav-word-accent")).pad(0.0, 10.0, 0.0, 12.0)
         val pill = hbox(0.0, home, word, tabs).apply {
             styleClass += "nav-pill"; alignment = Pos.CENTER_LEFT; maxWidth = Region.USE_PREF_SIZE; maxHeight = Region.USE_PREF_SIZE; minWidth = Region.USE_PREF_SIZE
