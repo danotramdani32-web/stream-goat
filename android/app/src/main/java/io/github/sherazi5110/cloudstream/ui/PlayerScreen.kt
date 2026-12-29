@@ -383,6 +383,15 @@ fun PlayerScreen(screen: Screen.Player) {
                         Text(k.detail, style = MaterialTheme.typography.bodySmall, color = Palette.muted)
                     }
                 }
+                // Another player app on this device (#161): the video goes there and this player closes.
+                run {
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    Column(Modifier.fillMaxWidth().padding(top = 8.dp).card(RoundedCornerShape(12.dp)) { if (c.playElsewhere(ctx)) Nav.back() }
+                        .background(Palette.surface, RoundedCornerShape(12.dp)).padding(14.dp)) {
+                        Text("Another app", style = MaterialTheme.typography.titleMedium)
+                        Text("MX Player, VLC, Just Player… Android asks which.", style = MaterialTheme.typography.bodySmall, color = Palette.muted)
+                    }
+                }
                 Row(Modifier.padding(top = 10.dp).card(RoundedCornerShape(8.dp)) { remember = !remember }.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Checkbox(remember, null)
                     Text("Always use it for ${kind.label.lowercase()}", style = MaterialTheme.typography.bodyMedium)

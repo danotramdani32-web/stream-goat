@@ -348,6 +348,11 @@ object Settings {
         get() = string("telegram_prompt_at", "0").toLongOrNull() ?: 0L
         set(v) = put("telegram_prompt_at", v)
 
+    /** Downloads go to another app (a download manager) instead of Stream Goat's own downloader. */
+    var externalDownloader: Boolean
+        get() = string("external_downloader", "false") == "true"
+        set(v) = put("external_downloader", v)
+
     /** When the weekly donation reminder last showed (ms); 0 = never (it waits a week from the first start). */
     var donatePromptAt: Long
         get() = string("donate_prompt_at", "0").toLongOrNull() ?: 0L

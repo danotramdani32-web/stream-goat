@@ -260,7 +260,7 @@ fun SourcesPanel(all: List<ExtractorLink>, currentUrl: String?, searching: Boole
                                 }
                             }
                         }
-                        PingBadge(io.github.sherazi5110.cloudstream.Ping.results[r.link.url], Modifier.padding(start = 10.dp))
+                        PingBadge(io.github.sherazi5110.cloudstream.Ping.results[r.link.url], Modifier.padding(start = 10.dp), strict = true)
                         if (playing) Icon(Icons.Filled.Check, "Playing", tint = Palette.accent, modifier = Modifier.padding(start = 10.dp))
                     }
                 }
@@ -272,9 +272,10 @@ fun SourcesPanel(all: List<ExtractorLink>, currentUrl: String?, searching: Boole
 
 /** A stream's or site's answer time: green when quick, amber when slow, red when it didn't answer. */
 @Composable
-fun PingBadge(r: io.github.sherazi5110.cloudstream.Ping.Result?, modifier: Modifier = Modifier) {
-    val label = io.github.sherazi5110.cloudstream.Ping.label(r) ?: return
+fun PingBadge(r: io.github.sherazi5110.cloudstream.Ping.Result?, modifier: Modifier = Modifier, strict: Boolean = false) {
+    val label = io.github.sherazi5110.cloudstream.Ping.label(r, strict) ?: return
     val color = when {
+        strict && io.github.sherazi5110.cloudstream.Ping.failed(r) -> Palette.error
         r is io.github.sherazi5110.cloudstream.Ping.Answered && r.ms < 400 -> Palette.watched
         r is io.github.sherazi5110.cloudstream.Ping.Answered && r.ms < 1200 -> Palette.warning
         r is io.github.sherazi5110.cloudstream.Ping.Answered -> Palette.error.copy(alpha = 0.85f)

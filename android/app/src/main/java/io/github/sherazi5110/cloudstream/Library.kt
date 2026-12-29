@@ -89,7 +89,14 @@ object Library {
      */
     const val WATCHED_AT = 0.8
 
+    // The same film or show played from several extensions showed once per extension (#161): the newest only.
     fun continueWatching(): List<WatchEntry> = history().filter { it.progress >= 0.02 && it.progress < WATCHED_AT }
+        .distinctBy { sameTitle(it.name).ifEmpty { "${it.apiName}|${it.url}" } }
+
+    private val yearOrMarks = Regex("\\(\\d{4}\\)|\\[[^\\]]*]")
+    private val notLetters = Regex("[^\\p{L}\\p{N}]+")
+    /** "Avengers: Infinity War (2018)" and "Avengers Infinity War" → "avengersinfinitywar". */
+    internal fun sameTitle(name: String) = name.lowercase().replace(yearOrMarks, " ").replace(notLetters, "")
 
     fun lastWatched(apiName: String, url: String): WatchEntry? = history().find { it.apiName == apiName && it.url == url }
 

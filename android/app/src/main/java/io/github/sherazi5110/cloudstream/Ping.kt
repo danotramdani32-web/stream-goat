@@ -54,16 +54,22 @@ object Ping {
 
     /** For "Fastest first": answered ones by time, then not yet measured, then those that didn't answer. */
     fun order(url: String): Long = when (val r = results[url]) {
-        is Answered -> r.ms
+        is Answered -> if (failed(r)) Long.MAX_VALUE - 2 else r.ms
         NoAnswer -> Long.MAX_VALUE
         else -> Long.MAX_VALUE - 1
     }
 
-    /** "120 ms", "No answer", or null while not measured. */
-    fun label(r: Result?): String? = when (r) {
+    /**
+     * "120 ms", "No answer", or null while not measured. [strict] (a stream, not a site): an error answer (403,
+     * 404, 5xx) is shown as the error, not as a quick ping, since the video won't play (#161: green but broken).
+     */
+    fun label(r: Result?, strict: Boolean = false): String? = when (r) {
         null -> null
         Running -> "…"
         NoAnswer -> "No answer"
-        is Answered -> "${r.ms} ms"
+        is Answered -> if (strict && failed(r)) "Error ${r.code}" else "${r.ms} ms"
     }
+
+    /** An error answer: the server is there but won't give the video. */
+    fun failed(r: Result?): Boolean = r is Answered && r.code >= 400 && r.code != 416
 }

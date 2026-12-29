@@ -362,6 +362,7 @@ private fun DownloadLine(item: Downloads.Item) {
 @Composable
 fun DownloadChooserDialog() {
     val req = DownloadsUi.request ?: return
+    val appContext = androidx.compose.ui.platform.LocalContext.current
     val links = androidx.compose.runtime.remember(req) { androidx.compose.runtime.mutableStateListOf<com.lagradost.cloudstream3.utils.ExtractorLink>() }
     var finished by remember(req) { mutableStateOf(false) }
     var stream by remember(req) { mutableStateOf<com.lagradost.cloudstream3.utils.ExtractorLink?>(null) }
@@ -477,6 +478,11 @@ fun DownloadChooserDialog() {
                             (tags + listOf(l.source, if (isStream) "Stream · choose its quality next" else "File")).distinct().joinToString(" · "), false,
                             ping = io.github.sherazi5110.cloudstream.Ping.results[l.url]) {
                             if (isStream) stream = l
+                            else if (io.github.sherazi5110.cloudstream.Settings.externalDownloader && !isTv) {
+                                DownloadsUi.request = null
+                                io.github.sherazi5110.cloudstream.ExternalApps.download(appContext, l.url,
+                                    l.headers + listOfNotNull(l.referer.takeIf { it.isNotBlank() }?.let { "Referer" to it }), req.r.name)
+                            }
                             else then(Downloads.Choice(l.name, l.source), l.audioTracks.mapIndexed { i, _ -> Downloads.AudioOption("#$i", "Audio ${i + 1}") })
                         }
                     }
@@ -501,7 +507,7 @@ private fun ChooserRow(pill: String, title: String, sub: String?, best: Boolean,
             Text(title, style = MaterialTheme.typography.titleSmall)
             sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.muted, modifier = Modifier.padding(top = 2.dp)) }
         }
-        PingBadge(ping, Modifier.padding(horizontal = 8.dp))
+        PingBadge(ping, Modifier.padding(horizontal = 8.dp), strict = true)
         Icon(Icons.Filled.Download, null, tint = Palette.accent)
     }
 }

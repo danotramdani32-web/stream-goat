@@ -144,7 +144,9 @@ fun SearchScreen() {
         suggestions = emptyList()
         if (typed.trim().length < 2 || typed.trim() == query.trim()) return@LaunchedEffect
         delay(220)
-        suggestions = searchSuggestions(typed)
+        val found = searchSuggestions(typed)
+        // Searched meanwhile (Enter on the keyboard): they came back after the search and covered its results (#161).
+        if (typed.trim() != Nav.searchSubmitted.trim()) suggestions = found
     }
     // TV: the first result takes the selection when it arrives after a search, unless you moved away meanwhile
     // (the selection used to fall back onto the box or the microphone, and ▼ had to find the results).

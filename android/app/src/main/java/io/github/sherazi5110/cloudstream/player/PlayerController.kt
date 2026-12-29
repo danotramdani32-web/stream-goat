@@ -1194,6 +1194,14 @@ class PlayerController(
         forcedEngine?.let { return it }
         pinnedEngine?.let { return it }
         val kind = runCatching { EngineKind.valueOf(Settings.engineFor(sourceKind(link, source).key)) }.getOrDefault(EngineKind.EXO)
+        // VLC closed the app on an HLS film or episode lately (its HLS reader aborts on some streams): HLS from
+        // extensions and add-ons plays with ExoPlayer for a week. Live TV keeps VLC (live HLS plays fine there).
+        val hls = link.type == ExtractorLinkType.M3U8 || source.substringBefore('?').endsWith(".m3u8", true)
+        if (kind == EngineKind.VLC && hls && sourceKind(link, source) in setOf(PlayerSource.EXTENSION, PlayerSource.STREMIO) &&
+            io.github.sherazi5110.cloudstream.CrashReport.vlcHlsCrashed()) {
+            if (!vlcHlsToastShown) { vlcHlsToastShown = true; App.toast("VLC closed the app on an HLS stream: these play with ExoPlayer for a week") }
+            return EngineKind.EXO
+        }
         // This source crashed the app with this engine last time: another engine this time.
         val crashed = io.github.sherazi5110.cloudstream.CrashReport.crashedEngine(link.url)
         if (crashed == kind.name) {
@@ -1203,6 +1211,8 @@ class PlayerController(
         }
         return kind
     }
+
+    private var vlcHlsToastShown = false
 
     /** What kind of source this is, for its default engine. */
     fun sourceKind(link: ExtractorLink? = current, source: String = link?.url.orEmpty()): PlayerSource = when {
@@ -1225,6 +1235,13 @@ class PlayerController(
         pinnedEngine = kind
         askingEngine = false
         waiting?.let { (l, v) -> waiting = null; play(l, v) }
+    }
+
+    /** "Play with" → Another app: the waiting source goes to another player app; returns whether one opened. */
+    fun playElsewhere(context: android.content.Context): Boolean {
+        val link = waiting?.first ?: current ?: return false
+        val headers = link.headers + listOfNotNull(link.referer.takeIf { it.isNotBlank() }?.let { "Referer" to it })
+        return io.github.sherazi5110.cloudstream.ExternalApps.play(context, link.url, headers, link.name)
     }
 
     /** The order engines are tried in for one source. */
