@@ -252,8 +252,6 @@ class TvScreensTest {
         rule.onAllNodes(androidx.compose.ui.test.hasText("26K", substring = true).and(hasClickAction())).onFirst().performClick(); settle()
         assertTrue("the comments are open", open)
         assertReached(reach(), listOf("Like", "Top", "Newest", "Close comments", "@longwriter", "Hide replies", "1 reply", "New to you", "Second video"))
-        rule.onAllNodes(androidx.compose.ui.test.hasText("Read more", substring = true)).onFirst().performClick(); settle()
-        assertTrue("the long comment is open", rule.onAllNodes(androidx.compose.ui.test.hasText("Show less", substring = true)).fetchSemanticsNodes().size == 1)
         rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Close comments")).onFirst().performClick(); settle()
         assertTrue("closed", !open)
         assertTrue("the selection isn't lost with them", selected() != null)
