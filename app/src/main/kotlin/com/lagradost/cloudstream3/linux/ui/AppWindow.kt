@@ -127,6 +127,7 @@ class DesktopApp : Application() {
 
 enum class Tab(val label: String, val icon: String, val forKids: Boolean = true) {
     HOME("Home", Icons.HOME),
+    DISCOVER("Discover", Icons.EXPLORE, forKids = false),
     LIVE("Live TV", Icons.TV),
     SEARCH("Search", Icons.SEARCH),
     LIBRARY("My list", Icons.LIBRARY),
@@ -344,6 +345,7 @@ class AppWindow(val stage: Stage) : StackPane() {
     private fun page(tab: Tab): Node = pages.getOrPut(tab) {
         when (tab) {
             Tab.HOME -> HomePage()
+            Tab.DISCOVER -> DiscoverPage()
             Tab.LIVE -> LiveTvPage()
             Tab.SEARCH -> SearchPage()
             Tab.LIBRARY -> LibraryPage()

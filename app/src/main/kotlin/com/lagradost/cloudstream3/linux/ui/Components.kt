@@ -139,7 +139,7 @@ class PosterCard(
             item.name, item.posterUrl, item.posterHeaders,
             topLeft = item.score?.toDouble(10)?.takeIf { it > 0 }?.let { "★ %.1f".format(it) },
             topRight = qualityText(item.quality),
-            rating = if (com.lagradost.cloudstream3.linux.Metadata.posterRatings &&
+            rating = if (com.lagradost.cloudstream3.linux.Metadata.posterRatings && item !is com.lagradost.cloudstream3.linux.Discover.Title &&
                 (com.lagradost.cloudstream3.linux.Metadata.hasTmdb || com.lagradost.cloudstream3.linux.Metadata.anilist)) {
                 { com.lagradost.cloudstream3.linux.Metadata.posterRating(item) }
             } else null,

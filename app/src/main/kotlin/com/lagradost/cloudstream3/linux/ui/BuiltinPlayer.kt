@@ -996,7 +996,7 @@ class BuiltinPlayer(
             items += PlayerMenu.Item("No subtitle file to translate yet", enabled = false) {}
             items += PlayerMenu.Item("Search online (OpenSubtitles)…", icon = Icons.CLOUD_DOWNLOAD, keepOpen = true) { showOnline() }
         } else {
-            items += PlayerMenu.Item("From: ${source.second}", enabled = false) {}
+            items += PlayerMenu.Item("From: ${source.second}", hint = if (com.lagradost.cloudstream3.linux.AiTranslator.ready) "with ${com.lagradost.cloudstream3.linux.AiTranslator.serviceName}" else "with Google Translate", enabled = false) {}
             SubtitleTranslator.languages.forEach { (code, name) ->
                 items += PlayerMenu.Item(name, hint = code) { translateTo(source, code) }
             }
@@ -1008,13 +1008,17 @@ class BuiltinPlayer(
         menu.close()
         val name = SubtitleTranslator.languageName(lang)
         flash("Translating subtitles to $name…")
+        SubtitleTranslator.lastAiError = null
         translateJob?.cancel()
         translateJob = ui.launch {
             try {
-                val out = SubtitleTranslator.translateFile(source.first, lang, File(AppDirs.data, "cache/subtitles"))
+                val out = SubtitleTranslator.translateFile(source.first, lang, File(AppDirs.data, "cache/subtitles")) { p ->
+                    if (p < 100) javafx.application.Platform.runLater { if (!finished && translateJob?.isActive == true) flash("Translating subtitles to $name… $p%") }
+                }
                 if (finished) return@launch
                 addSubtitleFile(out, "${source.second} → $name", true)
-                flash("Subtitles: $name (translated)")
+                val problem = SubtitleTranslator.lastAiError
+                flash(if (problem == null) "Subtitles: $name (translated)" else "Subtitles: $name. Some lines used Google Translate: $problem")
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 flash("Couldn't translate: ${t.message ?: t}")
@@ -1135,7 +1139,7 @@ class BuiltinPlayer(
         val items = links.map { link ->
             val quality = Qualities.getStringByInt(link.quality).ifEmpty { "Auto" }
             val host = runCatching { URI(link.url).host?.removePrefix("www.") }.getOrNull().orEmpty()
-            PlayerMenu.Item(link.name, hint = listOf(quality, link.type.name, host).filter { it.isNotBlank() }.joinToString(" · "),
+            PlayerMenu.Item(link.name, hint = listOf(com.lagradost.cloudstream3.linux.DiscoverApi.origin[link.url].orEmpty(), quality, link.type.name, host).filter { it.isNotBlank() }.joinToString(" · "),
                 active = link.url == current.url, enabled = true, muted = link.url in failed) {
                 menu.close()
                 if (link.url != current.url) switchTo(link)

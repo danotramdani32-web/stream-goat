@@ -6,7 +6,9 @@ import com.lagradost.cloudstream3.linux.CompatChecker
 import com.lagradost.cloudstream3.linux.DnsProvider
 import com.lagradost.cloudstream3.linux.Engine
 import com.lagradost.cloudstream3.linux.LiveTv
+import com.lagradost.cloudstream3.linux.AiTranslator
 import com.lagradost.cloudstream3.linux.Metadata
+import com.lagradost.cloudstream3.linux.OpenAiCompat
 import com.lagradost.cloudstream3.linux.StremioApi
 import com.lagradost.cloudstream3.linux.Logs
 import com.lagradost.cloudstream3.linux.Network
@@ -64,8 +66,9 @@ class SettingsPage : StackPane(), Refreshable {
     )
 
     /** Sub-pages opened from a category (not in the list on the left). */
-    private val subPages = listOf(Category("tmdb", "TMDB", Icons.SPARK, ::tmdbPage), Category("anilist", "AniList", Icons.SPARK, ::anilistPage))
-    private val parentOf = mapOf("tmdb" to "metadata", "anilist" to "metadata")
+    private val subPages = listOf(Category("tmdb", "TMDB", Icons.SPARK, ::tmdbPage), Category("anilist", "AniList", Icons.SPARK, ::anilistPage),
+        Category("ai", "AI", Icons.SPARK, ::aiPage))
+    private val parentOf = mapOf("tmdb" to "metadata", "anilist" to "metadata", "ai" to "metadata")
 
     /** Every setting's title and description, for search. */
     private val index = mutableListOf<Triple<String, String, String>>()
@@ -891,6 +894,10 @@ class SettingsPage : StackPane(), Refreshable {
                 "Stremio's free catalog: IMDb ratings and IDs, also when TMDB has no match or no key is set. No key needed.",
                 listOf(label("✓ Ready", "status-ok")),
                 listOf(Switch(Metadata.cinemeta) { Metadata.cinemeta = it })),
+            hubCard(icon(Icons.SPARK, 26.0).apply { style += "-fx-background-color: white;" }, "linear-gradient(to bottom right, #f97316, #db2777)", "AI (your own key)",
+                "Translates subtitles so names, jokes and tone come through, and answers Discover's Ask. Claude, OpenAI, Gemini, Groq, OpenRouter and others, some of them free, or a model on your own computer.",
+                listOf(if (AiTranslator.ready) label("✓ ${AiTranslator.serviceName}", "status-ok") else label("Not set up · Google Translate is used", "status-warn")),
+                listOf(button("Set up AI", Icons.CHEVRON_RIGHT, "btn-accent", "btn-small") { open("ai") }.apply { contentDisplay = javafx.scene.control.ContentDisplay.RIGHT })),
             hubCard(icon(Icons.SUBTITLES, 26.0).apply { style += "-fx-background-color: white;" }, "linear-gradient(to bottom right, #16a34a, #065f46)", "OpenSubtitles",
                 "Online subtitles in the player (Subtitles → Search online). No account needed.",
                 listOf(label("✓ Ready", "status-ok")), emptyList()),
@@ -935,6 +942,59 @@ class SettingsPage : StackPane(), Refreshable {
                 row("Cache", "$count lookups saved · ${bytes / 1024} KB. Kept for a week.", button("Clear cache", Icons.DELETE, "btn-ghost", "btn-small") { Metadata.clearCache(); open("tmdb") })),
             hbox(10.0, label("TMDB", "tmdb-badge"), label("This product uses the TMDB API but is not endorsed or certified by TMDB.", "faint", "small")),
         )
+    }
+
+    /** The AI for subtitles and Discover's Ask: the service, your API key and the model (as on Android). */
+    private fun aiPage(): List<Node> {
+        val ai = AiTranslator
+        val provider = ai.provider
+        val pick = chipFlow(AiTranslator.Provider.entries.map { it.label }, provider.ordinal) { i -> ai.provider = AiTranslator.Provider.entries[i]; open("ai") }
+        if (indexing) index += Triple(indexCategory, "AI subtitle translation", "Claude, OpenAI, Gemini, Groq, OpenRouter, Mistral, DeepSeek, Ollama: your own API key and model.")
+        val about = label("With AI set up, “Translate subtitles” in the player sends many lines at once, so names, jokes and tone come through better than " +
+            "with Google Translate (used when this is off, or for lines the AI can't do), and Discover's Ask gets better picks.", "muted").apply { isWrapText = true; maxWidth = 860.0 }
+        if (provider == AiTranslator.Provider.OFF) return listOf(vbox(6.0, label("Service", "settings-heading"), pick), about)
+        val status = label(if (ai.ready) "Saved" else "", "muted").apply { isWrapText = true; maxWidth = 700.0 }
+        val key = javafx.scene.control.PasswordField().apply { text = ai.apiKey; promptText = "API key (paste it here)"; HBox.setHgrow(this, Priority.ALWAYS) }
+        val model = TextField(ai.model).apply { promptText = "Model: " + ai.defaultModel(provider).ifBlank { "empty = picked for you" }; HBox.setHgrow(this, Priority.ALWAYS) }
+        val base = TextField(ai.baseUrl).apply { promptText = "Service address: " + ai.defaultBase(provider); HBox.setHgrow(this, Priority.ALWAYS) }
+        key.textProperty().addListener { _, _, t -> ai.apiKey = t.orEmpty() }
+        model.textProperty().addListener { _, _, t -> ai.model = t.orEmpty() }
+        base.textProperty().addListener { _, _, t -> ai.baseUrl = t.orEmpty() }
+        val nodes = mutableListOf<Node>(vbox(6.0, label("Service", "settings-heading"), pick))
+        if (provider == AiTranslator.Provider.OPENAI) {
+            val services = OpenAiCompat.services
+            val current = OpenAiCompat.serviceOf(ai.baseUrl.ifBlank { ai.defaultBase(provider) })
+            nodes += vbox(8.0, chipFlow(services.map { if (it.free) "${it.name} (free)" else it.name }, services.indexOf(current)) { i ->
+                ai.baseUrl = services[i].base; ai.model = ""; open("ai")
+            }, label(when {
+                current == null -> "Another service with OpenAI's API: its address below."
+                current.keys.isBlank() -> "Runs on your own computer, no key needed. The address below is Ollama's; LM Studio uses http://localhost:1234/v1."
+                else -> "Get a key at ${current.keys}" + (if (current.free) " (free account)." else ".") + " Leave Model empty to use a good one from ${current.name}'s list."
+            }, "muted", "small").apply { isWrapText = true; maxWidth = 760.0 },
+                if (current != null && current.keys.isNotBlank()) label("Open ${current.keys}", "link-button").onClick { openUrl("https://${current.keys}") } else Region())
+        }
+        val test = button("Test", Icons.CHECK, "btn-accent", "btn-small") {}
+        test.setOnAction {
+            if (!ai.ready) { status.text = "Add an API key first"; status.styleClass.setAll("label", "error-text"); return@setOnAction }
+            test.isDisable = true; status.text = "Asking ${ai.serviceName}…"; status.styleClass.setAll("label", "muted")
+            ui.launch {
+                val result = withContext(Dispatchers.IO) { runCatching { ai.translate(listOf("Where are you going?", "I'll be right back."), "Spanish").joinToString("  /  ") } }
+                test.isDisable = false
+                result.onSuccess { status.text = "✓ Works: $it"; status.styleClass.setAll("label", "status-ok") }
+                    .onFailure { status.text = "Didn't work: ${it.message ?: it}"; status.styleClass.setAll("label", "error-text") }
+            }
+        }
+        nodes += vbox(10.0, label("KEY AND MODEL", "section-label"), VBox(10.0, *listOfNotNull(
+            hbox(10.0, icon(Icons.KEY, 18.0).apply { styleClass += "faint-icon" }, key, test),
+            hbox(10.0, *listOfNotNull(model, base.takeIf { provider == AiTranslator.Provider.OPENAI }).toTypedArray()),
+            status).toTypedArray()).apply { styleClass += "card"; pad(16.0, 18.0); maxWidth = 860.0 })
+        nodes += label(when (provider) {
+            AiTranslator.Provider.CLAUDE -> "Your key from the Claude Console (console.anthropic.com → API keys). The model is ${ai.defaultModel(provider)} unless you type another."
+            AiTranslator.Provider.OPENAI -> "Groq, OpenRouter (its \":free\" models), Mistral and Cerebras have free accounts. A model that doesn't exist is replaced by one from the service's list."
+            else -> "Your key from Google AI Studio (AIza…) or a Google Cloud Vertex AI key (AQ.…). If Google has no model by the name you type, a current Flash model is used instead."
+        } + " The key stays on this computer: backups and cloud sync leave it out, and it's sent only to this service. The service's own prices apply.", "muted", "small").apply { isWrapText = true; maxWidth = 860.0 }
+        nodes += about
+        return nodes
     }
 
     private fun anilistPage(): List<Node> = listOf(

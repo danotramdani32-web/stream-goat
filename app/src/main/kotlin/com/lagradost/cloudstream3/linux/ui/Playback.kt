@@ -277,7 +277,7 @@ class SourcesSheet(
         val pill = label(quality, "quality-pill").apply { if (link.quality in 1..479) styleClass += "low" }
         val text = vbox(3.0,
             hbox(8.0, label(link.name, "bold"), if (best) label("BEST", "badge", "accent") else Region()),
-            label(listOf(link.type.name, host, link.source).filter { it.isNotBlank() }.distinct().joinToString("  ·  "), "faint", "small"),
+            label(listOf(com.lagradost.cloudstream3.linux.DiscoverApi.origin[link.url].orEmpty(), link.type.name, host, link.source).filter { it.isNotBlank() }.distinct().joinToString("  ·  "), "faint", "small"),
         )
         val copy = button(null, Icons.COPY, "btn-ghost", "btn-small") {
             Clipboard.getSystemClipboard().setContent(ClipboardContent().apply { putString(link.url) })

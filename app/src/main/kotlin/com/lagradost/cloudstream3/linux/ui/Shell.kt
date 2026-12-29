@@ -66,7 +66,7 @@ class TopBar(private val window: AppWindow) : VBox() {
         // Redrawn on every page change: the keyboard focus stays on the same tab or button.
         keepFocus(this) {
             val kids = Profiles.isKids
-            tabs.children.setAll(listOf(Tab.HOME, Tab.LIVE, Tab.LIBRARY).filter { (!kids || it.forKids) && (it != Tab.LIVE || com.lagradost.cloudstream3.linux.LiveTv.availableToProfile) }.map { t ->
+            tabs.children.setAll(listOf(Tab.HOME, Tab.DISCOVER, Tab.LIVE, Tab.LIBRARY).filter { (!kids || it.forKids) && (it != Tab.LIVE || com.lagradost.cloudstream3.linux.LiveTv.availableToProfile) }.map { t ->
                 label(t.label, "nav-tab").apply {
                     // Never squeezed into "Ho…" (in code: CSS can't say "use the preferred width", and trying
                     // logged a warning on every redraw).
