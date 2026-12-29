@@ -347,7 +347,70 @@ class BuiltinPlayer(
     /** A TV channel that hasn't started after 12 s counts as failed (it has nothing else to wait for). */
     private var liveWatch: javafx.animation.PauseTransition? = null
 
+    /** The debrid service is being asked for the video of a torrent source. */
+    private var asking = false
+    private var debridJob: kotlinx.coroutines.Job? = null
+
+    /** Starts [link]. A torrent goes to the debrid service first, which gives a normal HTTPS link for its video. */
     private fun open(link: ExtractorLink, startAt: Long?) {
+        debridJob?.cancel()
+        asking = false
+        if (!com.lagradost.cloudstream3.linux.Torrents.isTorrent(link)) { openStream(link, link, startAt); return }
+        val debrid = com.lagradost.cloudstream3.linux.Debrid
+        liveWatch?.stop()
+        if (engine.isPlaying) engine.pause()
+        current = link
+        master = null
+        playingVariant = null
+        spinner.isVisible = true
+        sourceChip.text = chipText(link)
+        fun say(text: String) { osdTimer.stop(); osd.text = text; osd.isVisible = true }
+        say("Asking ${debrid.kind?.label ?: "the debrid service"}…")
+        asking = true
+        debridJob = ui.launch {
+            val direct = runCatching {
+                debrid.resolve(link.url, wanted()) { step -> Platform.runLater { if (!finished && current === link && asking) say(step) } }
+            }
+            if (finished || current !== link || direct.exceptionOrNull() is kotlinx.coroutines.CancellationException) return@launch
+            asking = false
+            osd.isVisible = false
+            direct.onSuccess { url ->
+                val media = com.lagradost.cloudstream3.utils.newExtractorLink(link.source, link.name, url, com.lagradost.cloudstream3.utils.ExtractorLinkType.VIDEO) { quality = link.quality }
+                openStream(link, media, startAt)
+            }.onFailure { e ->
+                debrid.note("${link.name}: ${e.message}")
+                Toasts.show(e.message ?: "The debrid service couldn't play this torrent", seconds = 8.0)
+                nextSource()
+            }
+        }
+    }
+
+    private var prepared = false
+
+    /** Which video of a torrent to play (season packs have one file per episode). */
+    private fun wanted() = com.lagradost.cloudstream3.linux.Debrid.Want(season = playable.season, episode = playable.episode)
+
+    /**
+     * Prepare links (Settings → Debrid service): the next ⚡ cached torrents get their stream address in the background,
+     * so choosing one, or moving on when a source fails, starts at once. Only ready ones: preparing adds the torrent to
+     * the account, and services limit how many links are made in a while.
+     */
+    private fun prepareDebrid() {
+        val n = Settings.debridPrepare
+        if (prepared || n <= 0 || !sources.finished || !com.lagradost.cloudstream3.linux.Debrid.active) return
+        prepared = true
+        ui.launch {
+            kotlinx.coroutines.delay(3_000)
+            val torrents = com.lagradost.cloudstream3.linux.Torrents
+            sources.ranked().filter { torrents.viaDebrid(it) && torrents.order(it) == 0 && it.url !in failed && it.url != current.url }.take(n).forEach { l ->
+                if (finished) return@launch
+                runCatching { com.lagradost.cloudstream3.linux.Debrid.resolve(l.url, wanted()) }
+            }
+        }
+    }
+
+    /** Plays [media] for the source [link] (the same thing, except for a torrent: the address the debrid service gave). */
+    private fun openStream(link: ExtractorLink, media: ExtractorLink, startAt: Long?) {
         openedAt = System.currentTimeMillis()
         liveWatch?.stop()
         if (api is com.lagradost.cloudstream3.linux.LiveApi) liveWatch = javafx.animation.PauseTransition(javafx.util.Duration.seconds(12.0)).apply {
@@ -362,7 +425,7 @@ class BuiltinPlayer(
             (runCatching { java.net.URI(link.url).host }.getOrNull() ?: "?")
         spinner.isVisible = true
         sourceChip.text = chipText(link)
-        val (url, options) = mrl(link)
+        val (url, options) = mrl(media)
         val opts = options.toMutableList()
         // macOS: VLC's Mac build doesn't sharpen when it upscales (measured: slightly softer), so it's left off there.
         enhancing = !com.lagradost.cloudstream3.linux.Os.isMac && (enhanceOverride ?: Picture.enhance(response, link))
@@ -384,8 +447,8 @@ class BuiltinPlayer(
             }
         }
         enginesTried.getOrPut(link.url) { mutableSetOf() } += engine.kind
-        val target = if (engine.kind == EngineKind.MPV) streamUrl(link) else url
-        if (engine.kind != EngineKind.MPV) findQualities(link)
+        val target = if (engine.kind == EngineKind.MPV) streamUrl(media) else url
+        if (engine.kind != EngineKind.MPV) findQualities(media)
         com.lagradost.cloudstream3.linux.Glitch.step("Playing ${link.name} with ${engine.kind.label}")
         if (!engine.open(target, opts, startAt)) {
             onError()
@@ -443,6 +506,7 @@ class BuiltinPlayer(
         hideTimer.stop()
         onlineJob?.cancel()
         sources.cancel()
+        debridJob?.cancel()
         video.close()
         scene?.cursor = Cursor.DEFAULT
         if (Nav.window.stage.isFullScreen) Nav.window.stage.isFullScreen = false
@@ -487,6 +551,7 @@ class BuiltinPlayer(
             applyEqualizer(Settings.playerEqualizer)
             pickAudioLanguage()
             scheduleHide()
+            prepareDebrid()
             trakr?.playing(percent())
         }
 
@@ -616,6 +681,8 @@ class BuiltinPlayer(
 
     /** A source that fails is skipped automatically, keeping the position. */
     private fun onError() {
+        // The last source stopping while the debrid service is asked about this one: nothing to do with it.
+        if (asking) return
         // First the same source on the other player, then the next source.
         val other = if (engine.kind == EngineKind.MPV) EngineKind.VLC else EngineKind.MPV
         val tried = enginesTried[current.url].orEmpty()
@@ -625,6 +692,13 @@ class BuiltinPlayer(
             open(current, startAt = position.takeIf { it > 1000 })
             return
         }
+        // A debrid link that failed isn't handed out again (the service is asked afresh next time).
+        if (com.lagradost.cloudstream3.linux.Torrents.isTorrent(current)) com.lagradost.cloudstream3.linux.Debrid.forget(current.url)
+        nextSource()
+    }
+
+    /** Gives up on the current source: the next one that hasn't failed, keeping the position. */
+    private fun nextSource() {
         forcedEngine = null
         failed += current.url
         val alternative = sources.ranked().firstOrNull { it.url !in failed }
@@ -681,6 +755,7 @@ class BuiltinPlayer(
             switchTo(it)
         }
         if (subtitlesFor == current.url) addExtensionSubtitles()
+        if (playing) prepareDebrid()
     }
 
     private fun switchTo(link: ExtractorLink) {
@@ -1139,7 +1214,8 @@ class BuiltinPlayer(
         val items = links.map { link ->
             val quality = Qualities.getStringByInt(link.quality).ifEmpty { "Auto" }
             val host = runCatching { URI(link.url).host?.removePrefix("www.") }.getOrNull().orEmpty()
-            PlayerMenu.Item(link.name, hint = listOf(com.lagradost.cloudstream3.linux.DiscoverApi.origin[link.url].orEmpty(), quality, link.type.name, host).filter { it.isNotBlank() }.joinToString(" · "),
+            val torrent = com.lagradost.cloudstream3.linux.Torrents.tag(link)
+            PlayerMenu.Item(link.name, hint = listOf(com.lagradost.cloudstream3.linux.DiscoverApi.origin[link.url].orEmpty(), quality, torrent?.let { "Torrent · $it" } ?: link.type.name, host).filter { it.isNotBlank() }.joinToString(" · "),
                 active = link.url == current.url, enabled = true, muted = link.url in failed) {
                 menu.close()
                 if (link.url != current.url) switchTo(link)

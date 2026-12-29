@@ -7,6 +7,7 @@ import com.lagradost.cloudstream3.linux.DnsProvider
 import com.lagradost.cloudstream3.linux.Engine
 import com.lagradost.cloudstream3.linux.LiveTv
 import com.lagradost.cloudstream3.linux.AiTranslator
+import com.lagradost.cloudstream3.linux.Debrid
 import com.lagradost.cloudstream3.linux.Metadata
 import com.lagradost.cloudstream3.linux.OpenAiCompat
 import com.lagradost.cloudstream3.linux.StremioApi
@@ -67,8 +68,8 @@ class SettingsPage : StackPane(), Refreshable {
 
     /** Sub-pages opened from a category (not in the list on the left). */
     private val subPages = listOf(Category("tmdb", "TMDB", Icons.SPARK, ::tmdbPage), Category("anilist", "AniList", Icons.SPARK, ::anilistPage),
-        Category("ai", "AI", Icons.SPARK, ::aiPage))
-    private val parentOf = mapOf("tmdb" to "metadata", "anilist" to "metadata", "ai" to "metadata")
+        Category("ai", "AI", Icons.SPARK, ::aiPage), Category(DebridPage.ID, "Debrid service", Icons.CLOUD_DOWNLOAD) { DebridPage(this, indexing).nodes() })
+    private val parentOf = mapOf("tmdb" to "metadata", "anilist" to "metadata", "ai" to "metadata", DebridPage.ID to "metadata")
 
     /** Every setting's title and description, for search. */
     private val index = mutableListOf<Triple<String, String, String>>()
@@ -166,12 +167,12 @@ class SettingsPage : StackPane(), Refreshable {
 
     // ---------- building blocks ----------
 
-    private fun section(title: String, vararg rows: Node) = vbox(6.0,
+    internal fun section(title: String, vararg rows: Node) = vbox(6.0,
         label(title, "settings-heading"),
         VBox(*rows).apply { styleClass += "settings-rows" },
     )
 
-    private fun row(title: String, description: String?, control: Node): Node {
+    internal fun row(title: String, description: String?, control: Node): Node {
         if (indexing) index += Triple(indexCategory, title, description ?: "")
         return hbox(18.0,
             vbox(3.0, label(title, "bold"), label(description, "muted", "small").apply {
@@ -182,7 +183,7 @@ class SettingsPage : StackPane(), Refreshable {
         ).apply { styleClass += "card-row" }
     }
 
-    private fun <T> combo(options: List<T>, selected: T, text: (T) -> String, onChange: (T) -> Unit) = ComboBox<String>().apply {
+    internal fun <T> combo(options: List<T>, selected: T, text: (T) -> String, onChange: (T) -> Unit) = ComboBox<String>().apply {
         items.setAll(options.map(text))
         selectionModel.select(options.indexOf(selected).coerceAtLeast(0))
         prefWidth = 240.0
@@ -898,6 +899,10 @@ class SettingsPage : StackPane(), Refreshable {
                 "Translates subtitles so names, jokes and tone come through, and answers Discover's Ask. Claude, OpenAI, Gemini, Groq, OpenRouter and others, some of them free, or a model on your own computer.",
                 listOf(if (AiTranslator.ready) label("✓ ${AiTranslator.serviceName}", "status-ok") else label("Not set up · Google Translate is used", "status-warn")),
                 listOf(button("Set up AI", Icons.CHEVRON_RIGHT, "btn-accent", "btn-small") { open("ai") }.apply { contentDisplay = javafx.scene.control.ContentDisplay.RIGHT })),
+            hubCard(icon(Icons.CLOUD_DOWNLOAD, 26.0).apply { style += "-fx-background-color: white;" }, "linear-gradient(to bottom right, #0891b2, #1d4ed8)", "Debrid service",
+                "Torrent sources (Torrentio and other add-ons, magnet links) play as normal streams through your Real-Debrid, TorBox, AllDebrid or Premiumize account. This computer never joins a torrent.",
+                listOf(if (Debrid.active) label("✓ ${Debrid.kind?.label}", "status-ok") else label("Not signed in · torrent sources are left out", "status-warn")),
+                listOf(button(if (Debrid.active) "Debrid settings" else "Sign in", Icons.CHEVRON_RIGHT, "btn-accent", "btn-small") { open(DebridPage.ID) }.apply { contentDisplay = javafx.scene.control.ContentDisplay.RIGHT })),
             hubCard(icon(Icons.SUBTITLES, 26.0).apply { style += "-fx-background-color: white;" }, "linear-gradient(to bottom right, #16a34a, #065f46)", "OpenSubtitles",
                 "Online subtitles in the player (Subtitles → Search online). No account needed.",
                 listOf(label("✓ Ready", "status-ok")), emptyList()),

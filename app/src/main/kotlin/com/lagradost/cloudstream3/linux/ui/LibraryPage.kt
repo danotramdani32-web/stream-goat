@@ -19,7 +19,8 @@ class LibraryPage : StackPane(), Refreshable {
     private var drawn = -1
 
     init {
-        tabs.setItems(listOf("Continue Watching", "My list", "History", "Downloads"))
+        setTabs()
+        com.lagradost.cloudstream3.linux.Debrid.onChange { ui.launch { cloud = null; setTabs(); if (scene != null) render() } }
         children += scroll
         Library.onChange { ui.launch { if (scene != null) render() } }
         // The Downloads tab rows update themselves; re-render only when one is added or removed.
@@ -32,8 +33,18 @@ class LibraryPage : StackPane(), Refreshable {
         }
     }
 
+    /** What's on the debrid account; there with a service signed in. */
+    private var cloud: CloudLibraryView? = null
+
+    private fun setTabs() = tabs.setItems(listOf("Continue Watching", "My list", "History", "Downloads") +
+        if (hasCloud) listOf("Cloud library") else emptyList())
+
+    /** Not in kids profiles: it lists everything on the account. */
+    private val hasCloud get() = com.lagradost.cloudstream3.linux.Debrid.active && !com.lagradost.cloudstream3.linux.Profiles.current.kids
+
     override fun onShow() {
         if (wantDownloads) { wantDownloads = false; tabs.select(3) }
+        if (wantCloud) { wantCloud = false; if (hasCloud) tabs.select(4) }
         render()
     }
 
@@ -49,6 +60,7 @@ class LibraryPage : StackPane(), Refreshable {
                 0 -> continueWatching()
                 1 -> bookmarks()
                 2 -> history()
+                4 -> cloud ?: CloudLibraryView().also { cloud = it }
                 else -> DownloadsUi.page()
             })
         }
@@ -121,5 +133,7 @@ class LibraryPage : StackPane(), Refreshable {
     companion object {
         /** Set before showing the Library to open it on the Downloads tab. */
         @JvmStatic var wantDownloads = false
+        /** The same for the Cloud library tab. */
+        var wantCloud = false
     }
 }
