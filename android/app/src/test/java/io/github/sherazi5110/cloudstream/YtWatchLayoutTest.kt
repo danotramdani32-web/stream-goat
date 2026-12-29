@@ -58,6 +58,30 @@ internal fun testYtComments() = YtComments().apply {
     replies["replies-first"] = listOf(FakeComment("someone", "A reply to the pinned comment.", "5", null))
 }
 
+private class FakeGroup(private val list: List<CommentItem>, private val next: String?) : com.liskovsoft.mediaserviceinterfaces.data.CommentGroup {
+    override fun getComments() = list
+    override fun getNextCommentsKey() = next
+}
+
+/** 60 comments in parts of 20: every third with replies (one thread in two parts, one that doesn't say how many), number 4 very tall. */
+internal fun manyYtComments() = YtComments().apply {
+    ask = { key ->
+        when {
+            key.startsWith("part") -> { val n = key.removePrefix("part").toInt(); FakeGroup((n * 20 until n * 20 + 20).map { i ->
+                val c = FakeComment("user$i", "Comment number $i", null, if (i % 3 == 0) "4 replies" else null)
+                when (i) {
+                    3 -> object : CommentItem by c { override fun getReplyCount(): String? = null }
+                    4 -> object : CommentItem by c { override fun getImageUrl() = "https://example.invalid/tall.jpg"; override fun getImageAspectRatio() = 0.21f }
+                    else -> c
+                } },
+                if (n < 2) "part${n + 1}" else null) }
+            key == "replies-user0" -> FakeGroup((0 until 4).map { FakeComment("answer$it", "Answer number $it", null, null) }, "replies-user0-2")
+            key == "replies-user0-2" -> FakeGroup((4 until 7).map { FakeComment("answer$it", "Answer number $it", null, null) }, null)
+            else -> FakeGroup((0 until 2).map { FakeComment("$key-$it", "Answer $it to $key", null, null) }, null)
+        }
+    }
+}
+
 @Composable
 private fun Page(wide: Boolean, open: Boolean) = CloudStreamTheme {
     Box(Modifier.fillMaxSize()) {

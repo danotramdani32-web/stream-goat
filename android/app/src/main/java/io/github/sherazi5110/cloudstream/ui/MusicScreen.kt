@@ -315,7 +315,7 @@ private fun TopBar() {
         val onAccount = { if (web) accountMenu = true else signIn = true }
         Box {
             IconAction(Icons.Filled.AccountCircle, if (web) "Your account" else "Sign in to YouTube Music",
-                tint = if (web) Palette.accent else Color.White) { onAccount() }
+                tint = if (web) Palette.accentText else Color.White) { onAccount() }
             androidx.compose.material3.DropdownMenu(accountMenu, { accountMenu = false }) {
                 androidx.compose.material3.DropdownMenuItem(text = { Text("Your library") }, onClick = { accountMenu = false; MusicUi.page = "library" })
                 androidx.compose.material3.DropdownMenuItem(text = { Text("Music settings") }, onClick = { accountMenu = false; Nav.open(Screen.SettingsPage(Section.MUSIC.name)) })
@@ -497,7 +497,7 @@ private fun Featured(card: Pair<io.github.sherazi5110.cloudstream.yt.YtMusic.Car
         Vinyl(art, Modifier.height(if (isWide) 220.dp else 110.dp))
         Column(Modifier.weight(1f).padding(start = if (isWide) 40.dp else 14.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tag("FEATURED", Palette.accent)
+                Tag("FEATURED", Palette.accentText)
                 if (isWide) Tag((card?.second ?: "Quick picks").uppercase(), Palette.text.copy(alpha = 0.7f))
             }
             Text(title, style = if (isWide) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Palette.text,
@@ -534,43 +534,6 @@ private fun Vinyl(art: String?, modifier: Modifier) {
         NetImage(art, Modifier.fillMaxHeight().aspectRatio(1f).shadow(18.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)))
     }
 }
-
-/**
- * The full player's cover as a vinyl record: the cover is the record's label, with grooves and a shine around it.
- * It turns while the song plays (one turn every 8 s) and stops where it is when paused.
- */
-@Composable
-private fun SpinningRecord(art: String?, modifier: Modifier) {
-    val angle = remember { androidx.compose.animation.core.Animatable(0f) }
-    val playing = Music.playing && !LocalInspectionModeSafe() && !io.github.sherazi5110.cloudstream.Memory.saver
-    LaunchedEffect(playing) {
-        if (!playing) return@LaunchedEffect
-        while (true) {
-            val from = angle.value % 360f
-            angle.snapTo(from)
-            angle.animateTo(from + 360f, androidx.compose.animation.core.tween(8000, easing = androidx.compose.animation.core.LinearEasing))
-        }
-    }
-    Box(modifier.aspectRatio(1f).shadow(22.dp, CircleShape).clip(CircleShape)
-        .graphicsLayer { rotationZ = angle.value }
-        .drawBehind {
-            val r = size.minDimension / 2
-            drawCircle(Color(0xFF0A0A0D))
-            // Grooves.
-            for (k in 0..14) drawCircle(Color.White.copy(alpha = if (k % 3 == 0) 0.07f else 0.035f), radius = r * (0.6f + k * 0.026f),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(1.2f))
-            // The light catching the record (turns with it).
-            drawCircle(Brush.sweepGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.10f), Color.Transparent, Color.Transparent,
-                Color.White.copy(alpha = 0.08f), Color.Transparent)), radius = r)
-        }, contentAlignment = Alignment.Center) {
-        NetImage(art, Modifier.fillMaxSize(0.56f).clip(CircleShape).border(3.dp, Color(0xFF0A0A0D), CircleShape))
-        // The spindle hole.
-        Box(Modifier.size(14.dp).background(Color(0xFF0A0A0D), CircleShape).border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape))
-    }
-}
-
-@Composable
-private fun LocalInspectionModeSafe(): Boolean = androidx.compose.ui.platform.LocalInspectionMode.current
 
 @Composable
 private fun ExplorePage(openMood: (String) -> Unit) {
@@ -943,8 +906,7 @@ private fun NewPlaylistDialog() {
 @Composable
 private fun FullPlayer(modifier: Modifier = Modifier) {
     val t = Music.current ?: return
-    Box(modifier.fillMaxSize().background(Palette.background)
-        .then(if (Palette.isAmoled) Modifier else Modifier.background(Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(Palette.background, Palette.accent, 0.30f), Palette.background, Palette.background))))
+    Box(modifier.fillMaxSize().coverBackground()
         .pointerInput(Unit) { detectTapGestures { } }.statusBarsPadding()) {
         Column(Modifier.fillMaxSize().padding(horizontal = if (isWide) 40.dp else 16.dp).padding(top = 12.dp, bottom = 12.dp + LocalBottomInset.current)) {
             PlayerTopBar(t)
@@ -979,7 +941,7 @@ private fun PlayerTopBar(t: Music.Track) {
 private fun WidePlayer(t: Music.Track, modifier: Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(0.42f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-            SpinningRecord(t.thumbnail, Modifier.fillMaxWidth(0.82f).padding(end = 24.dp))
+            Turntable(t.thumbnail, Modifier.padding(end = 20.dp, bottom = 12.dp).fillMaxWidth(0.97f))
         }
         Column(Modifier.weight(0.58f).fillMaxHeight().padding(start = 16.dp, top = 8.dp)) {
             PlayerInfo(t, centered = false)
@@ -991,7 +953,7 @@ private fun WidePlayer(t: Music.Track, modifier: Modifier) {
 @Composable
 private fun PhonePlayer(t: Music.Track, modifier: Modifier) {
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-        SpinningRecord(t.thumbnail, Modifier.padding(vertical = 12.dp).fillMaxWidth(0.82f).widthIn(max = 360.dp))
+        Turntable(t.thumbnail, Modifier.padding(vertical = 12.dp).widthIn(max = 420.dp).fillMaxWidth(0.94f))
         PlayerInfo(t, centered = true)
         PlayerTabs(t, Modifier.fillMaxWidth().height(340.dp))
     }
@@ -1006,7 +968,7 @@ private fun PlayerInfo(t: Music.Track, centered: Boolean) {
     LaunchedEffect(Unit) { if (isTv) { kotlinx.coroutines.delay(100); runCatching { playPause.requestFocus() } } }
     val align = if (centered) TextAlign.Center else TextAlign.Start
     Text("PLAYING FROM YOUTUBE", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp,
-        color = Palette.accent, textAlign = align, modifier = Modifier.fillMaxWidth())
+        color = Palette.accentText, textAlign = align, modifier = Modifier.fillMaxWidth())
     Text(t.title, style = when { isTv -> MaterialTheme.typography.headlineLarge; isWide -> MaterialTheme.typography.displaySmall; else -> MaterialTheme.typography.headlineSmall },
         fontWeight = FontWeight.Bold, color = Palette.text, maxLines = if (isTv) 1 else 2, overflow = TextOverflow.Ellipsis, textAlign = align,
         modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
@@ -1121,7 +1083,7 @@ private fun ActionPill(icon: ImageVector, label: String, on: Boolean = false, on
         .background(if (on) Palette.accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f), shape)
         .border(1.dp, if (on) Palette.accent.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.12f), shape)
         .padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = if (on) Palette.accent else Color.White, modifier = Modifier.size(16.dp))
+        Icon(icon, null, tint = if (on) Palette.accentText else Color.White, modifier = Modifier.size(16.dp))
         Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 6.dp), maxLines = 1)
     }
 }
@@ -1141,7 +1103,7 @@ private fun LyricsView(t: Music.Track, modifier: Modifier, big: Boolean) {
     // Opens at the line being sung (then follows it as it's sung).
     val state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (now - if (big) 5 else 0).coerceAtLeast(0))
     LaunchedEffect(now) { if (now >= 0 && !inList) runCatching { state.animateScrollToItem((now - if (big) 5 else 0).coerceAtLeast(0)) } }
-    val accent = Palette.accent
+    val accent = Palette.accentText
     val size = when { !big -> 17.sp; isTv -> 34.sp; isWide -> 30.sp; else -> 24.sp }
     when {
         list == null -> Box(modifier, contentAlignment = Alignment.Center) { CircularProgressIndicator() }

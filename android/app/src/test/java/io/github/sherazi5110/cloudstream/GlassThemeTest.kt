@@ -3,6 +3,7 @@ package io.github.sherazi5110.cloudstream
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import io.github.sherazi5110.cloudstream.ui.AppRoot
@@ -54,6 +55,17 @@ class GlassThemeTest {
         for (c in listOf(p.background, p.pane(1f), p.panel, p.card)) org.junit.Assert.assertTrue("$c", c.green > c.red && c.green > c.blue)
     }
 
+    /** Whatever the colour: white, grey and coloured text stay readable where the glass background is brightest. */
+    @Test fun textReadsOnEveryColour() {
+        val p = io.github.sherazi5110.cloudstream.ui.Palette
+        fun contrast(a: Float, b: Float) = (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
+        for (hex in io.github.sherazi5110.cloudstream.ui.Accent.entries.map { it.hex } + listOf("#22b8f0", "#22c55e", "#ffffff", "#ffff00", "#000000", "#2563eb")) {
+            setAccent(hex)
+            val lit = androidx.compose.ui.graphics.lerp(androidx.compose.ui.graphics.lerp(p.ink(0.27f), p.glow(p.accent), 0.46f), p.glow(p.accent), 0.10f).luminance()
+            for ((what, c, least) in listOf(Triple("white", p.text, 6.5f), Triple("grey", p.muted, 3.2f), Triple("accent", p.accentText, 3.2f)))
+                if (hex != "#000000" || what != "accent") org.junit.Assert.assertTrue("$what on $hex: ${contrast(c.luminance(), lit)}", contrast(c.luminance(), lit) >= least)
+        }
+    }
 
     @Test fun tabletHome() = paparazzi.snapshot("glass-tablet-home") { CloudStreamTheme { AppRoot() } }
 

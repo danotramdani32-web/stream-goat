@@ -289,7 +289,7 @@ class SettingsPage : StackPane(), Refreshable {
         val presets = FlowPane(10.0, 10.0).apply {
             ThemePreset.entries.forEach { p ->
                 val bg = when (p.mode) {
-                    ThemeMode.GLASS -> "linear-gradient(to bottom right, ${Theme.mix("#0b0b0c", p.accent, 0.75, 1.0)}, ${Theme.ink(p.accent, 0.14)} 75%)"
+                    ThemeMode.GLASS -> "linear-gradient(to bottom right, ${Theme.mix("#0b0b0b", p.accent, 0.75, 1.0)}, ${Theme.ink(p.accent, 0.14)} 75%)"
                     ThemeMode.LIGHT -> "#f4f4f7"
                     ThemeMode.AMOLED -> "#000000"
                     ThemeMode.MIDNIGHT -> "#0a0f1c"
@@ -314,7 +314,7 @@ class SettingsPage : StackPane(), Refreshable {
                     ThemeMode.AMOLED -> "#000000" to "#131316"
                     ThemeMode.MIDNIGHT -> "#0a0f1c" to "#18223a"
                     ThemeMode.LIGHT -> "#f4f4f7" to "#ffffff"
-                    ThemeMode.GLASS -> "linear-gradient(to bottom right, ${Theme.mix("#0b0b0c", Theme.accent, 0.75, 1.0)}, ${Theme.ink(Theme.accent, 0.14)} 85%)" to "rgba(255,255,255,0.28)"
+                    ThemeMode.GLASS -> "linear-gradient(to bottom right, ${Theme.mix("#0b0b0b", Theme.accent, 0.75, 1.0)}, ${Theme.ink(Theme.accent, 0.14)} 85%)" to "rgba(255,255,255,0.28)"
                 }
                 val swatch = StackPane(Region().apply {
                     style = "-fx-background-color: ${preview.second}; -fx-background-radius: 6;"

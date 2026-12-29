@@ -3,32 +3,20 @@ package com.lagradost.cloudstream3.linux.ui
 import com.lagradost.cloudstream3.linux.Lyrics
 import com.lagradost.cloudstream3.linux.Music
 import com.lagradost.cloudstream3.linux.MusicLibrary
-import com.lagradost.cloudstream3.linux.Settings
 import com.lagradost.cloudstream3.linux.yt.Yt
-import javafx.animation.Animation
-import javafx.animation.Interpolator
-import javafx.animation.RotateTransition
 import javafx.geometry.Pos
-import javafx.scene.CacheHint
 import javafx.scene.Node
 import javafx.scene.control.ProgressIndicator
-import javafx.scene.image.ImageView
 import javafx.scene.layout.HBox
 import javafx.scene.layout.Priority
 import javafx.scene.layout.Region
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
-import javafx.scene.paint.Color
-import javafx.scene.paint.CycleMethod
-import javafx.scene.paint.LinearGradient
-import javafx.scene.paint.Stop
-import javafx.scene.shape.Circle
-import javafx.util.Duration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
- * The full-screen player, as on Android tablets and TVs: the cover as a spinning record on the left; the title, actions,
+ * The full-screen player, as on Android tablets and TVs: the cover on a record player on the left; the title, actions,
  * timeline and controls on the right, with Lyrics · Up next · Info under them. The corner button shows the lyrics alone, big.
  */
 class MusicPlayer : StackPane(), OwnBack {
@@ -81,7 +69,7 @@ class MusicPlayer : StackPane(), OwnBack {
 }
 
 private class WholePlayer : HBox(24.0) {
-    private val record = SpinningRecord()
+    private val record = Turntable()
     private val title = label("", "music-title").apply { isWrapText = true; maxHeight = 92.0 }
     private val by = label("", "music-by")
     private val actions = HBox(8.0)
@@ -155,58 +143,6 @@ private class WholePlayer : HBox(24.0) {
         val rows = listOfNotNull("Title" to t.title, "Artist" to t.artist.ifBlank { "Unknown" }, (Music.length.takeIf { it > 0 } ?: (t.seconds * 1000)).takeIf { it > 0 }?.let { "Length" to ytTime(it) },
             "Plays from" to "YouTube", "Up next" to songCount(Music.upNext.size))
         return pageScroll(VBox(12.0, *rows.map { (k, v) -> HBox(label(k, "muted").apply { minWidth = 120.0 }, label(v).apply { isWrapText = true }) }.toTypedArray()).pad(14.0, 4.0))
-    }
-}
-
-/**
- * The cover as a vinyl record: the cover is the record's label, with grooves and a shine around it. It turns while the
- * song plays (once every 8 s) and stops where it is when paused.
- */
-private class SpinningRecord : Region() {
-    private val disc = Circle().apply { styleClass += "music-disc" }
-    private val grooves = List(15) { k -> Circle().apply { styleClass += if (k % 3 == 0) "music-groove" else "music-groove-fine" } }
-    private val shine = Circle().apply { fill = LinearGradient(0.0, 0.0, 1.0, 1.0, true, CycleMethod.NO_CYCLE,
-        *listOf(0.0 to 0.0, 0.30 to 0.0, 0.42 to 0.10, 0.5 to 0.02, 0.58 to 0.09, 0.70 to 0.0, 1.0 to 0.0).map { (at, a) -> Stop(at, Color.color(1.0, 1.0, 1.0, a)) }.toTypedArray()) }
-    private val art = ImageView()
-    private val label = StackPane(art)
-    private val rim = Circle().apply { styleClass += "music-disc-rim" }
-    private val hole = Circle().apply { styleClass += "music-hole" }
-    // Turned as a picture on the graphics card: nothing is drawn again while it spins.
-    private val turning = object : Region() { init { children.addAll(listOf(disc) + grooves + listOf(shine, label, rim, hole)) } }.apply { isCache = true; cacheHint = CacheHint.ROTATE }
-    private val spin = RotateTransition(Duration.seconds(8.0), turning).apply { byAngle = 360.0; interpolator = Interpolator.LINEAR; cycleCount = Animation.INDEFINITE }
-    private var url: String? = null
-
-    init {
-        styleClass += "music-record"
-        children += turning
-        turning.isManaged = false
-        followMusic(this) { if (Music.playing && !Settings.batterySaver) spin.play() else spin.pause() }
-        sceneProperty().addListener { _, _, s -> if (s == null) spin.pause() }
-    }
-
-    fun art(url: String?) { this.url = url; if (width > 0) load() }
-    private var loaded: String? = null
-    private fun load() {
-        val d = side() * 0.56
-        val key = "$url@${d.toInt()}"
-        if (key == loaded) return
-        loaded = key
-        Images.load(art, url?.let(::webAddress), d, d, bias = 0.5)
-    }
-
-    private fun side() = minOf(width * 0.86, height * 0.94, 520.0).coerceAtLeast(60.0)
-
-    override fun layoutChildren() {
-        val s = side(); val r = s / 2
-        turning.resizeRelocate((width - s) / 2, (height - s) / 2, s, s)
-        fun Circle.at(radius: Double) { centerX = r; centerY = r; this.radius = radius }
-        disc.at(r); shine.at(r)
-        grooves.forEachIndexed { k, c -> c.at(r * (0.6 + k * 0.026)) }
-        val d = s * 0.56
-        label.resizeRelocate(r - d / 2, r - d / 2, d, d)
-        label.clip = Circle(d / 2, d / 2, d / 2)
-        rim.at(d / 2); hole.at(7.0)
-        load()
     }
 }
 
@@ -295,7 +231,7 @@ internal class LyricsView(private val big: Boolean) : StackPane() {
         val rest = if (Theme.isLight) "rgba(16,16,20,0.6)" else "rgba(255,255,255,0.7)"
         val part = "%.1f".format(java.util.Locale.ROOT, f * 100)
         // An inline style: a colour set in code loses to the theme's own.
-        lines.children[i].style = "-fx-text-fill: linear-gradient(to right, -cs-accent $part%, $rest $part%);"
+        lines.children[i].style = "-fx-text-fill: linear-gradient(to right, -cs-accent-text $part%, $rest $part%);"
     }
 
     private fun follow(smoothly: Boolean) {

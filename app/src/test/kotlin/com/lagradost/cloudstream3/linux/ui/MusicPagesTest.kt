@@ -6,6 +6,7 @@ import com.lagradost.cloudstream3.linux.Music
 import com.lagradost.cloudstream3.linux.MusicLibrary
 import com.lagradost.cloudstream3.linux.Platform
 import com.lagradost.cloudstream3.linux.Settings
+import com.lagradost.cloudstream3.linux.TestScreen
 import com.lagradost.cloudstream3.linux.yt.YtMusic
 import javafx.scene.Node
 import javafx.scene.Scene
@@ -80,9 +81,7 @@ class MusicPagesTest {
     }
 
     @Test fun `Music's pages, a song playing, the queue and the player`() {
-        val screen = runCatching { val l = CountDownLatch(1); javafx.application.Platform.startup { l.countDown() }; l.await(10, TimeUnit.SECONDS) }
-            .getOrElse { it is IllegalStateException && "already" in it.message.orEmpty() }
-        if (!screen) { println("no screen; skipping"); return }
+        if (!TestScreen.available) { println("no screen; skipping"); return }
         if (!Mpv.available || !FakeYouTube.possible) { println("no player or ffmpeg; skipping"); return }
         Platform.init()
         javafx.application.Platform.setImplicitExit(false)
@@ -90,7 +89,8 @@ class MusicPagesTest {
         val cards = (20 until 30).map { YtMusic.Card(listOf("Bollywood Hits", "Karan Aujla Mix", "Punjabi Bangers", "Late Night Drive")[it % 4], "Playlist • YouTube Music", "https://music.test/$it.jpg", "VL$it", null) }
         val rows = listOf(YtMusic.Shelf("Your daily discover", emptyList(), cards), YtMusic.Shelf("Trending songs for you", (30 until 42).map(::song), emptyList()))
         paint((0 until 60).map { "https://music.test/$it.jpg" })
-        val find = Music.find; val lookUp = Music.lookUp
+        val find = Music.find; val lookUp = Music.lookUp; val player = Settings.playerEngine
+        Settings.playerEngine = "AUTO"
         val web = FakeYouTube()
         Music.find = { web.streams() }
         Music.lookUp = { q -> (40 until 52).map(::song).also { assertTrue(q.isNotBlank()) } }
@@ -154,7 +154,15 @@ class MusicPagesTest {
             until("the player with its lyrics") { window.lookup(".music-player") != null && window.lookupAll(".music-line").size == 30 }
             fx { Music.seekTo(41_000) }
             until("the sung line") { window.lookupAll(".music-line.sung").singleOrNull()?.let { (it as Label).text.startsWith("Line 10 ") } == true }
+            // The arm is on the record where the song is, goes off it on pause, and back on it on play.
+            val deck = fx { window.lookup(".music-deck").let { generateSequence(it) { n -> n.parent }.first { n -> n is Turntable } as Turntable } }
+            fun songAngle() = Deck.angle(Music.position / Music.length.toDouble())
+            until("the needle where the song is") { kotlin.math.abs(deck.angle.value - songAngle()) < 1 }
             picture("music-player")
+            fx { Music.toggle() }; until("the arm on its rest") { !Music.playing && deck.angle.value == 0.0 }
+            assertTrue(Deck.out(0.0) > Deck.PLATTER && Deck.out(songAngle()) < Deck.RECORD && Deck.out(Deck.angle(1.0)) > Deck.RECORD * Deck.LABEL)
+            Thread.sleep(400); picture("music-player-paused")
+            fx { Music.toggle() }; until("the arm on the record again") { Music.playing && kotlin.math.abs(deck.angle.value - songAngle()) < 1 }
             clickText("UP NEXT"); until("the queue") { window.lookup(".music-player").lookupAll(".music-row").size == Music.upNext.size }; picture("music-next")
             fx { (window.lookup(".music-player") as MusicPlayer).showLyrics(true) }
             until("big lyrics") { window.lookup(".music-lyrics-big .music-line.sung") != null }
@@ -184,7 +192,7 @@ class MusicPagesTest {
             fx { window.back() }; picture("music-light")
         } finally {
             fx { Theme.apply(ThemePreset.entries.first()); Music.stop(); MusicLibrary.favourites.clear(); MusicLibrary.songs.clear(); MusicLibrary.deletePlaylist("Road trip"); window.stage.hide() }
-            Music.find = find; Music.lookUp = lookUp; MusicFeed.offlineForTests = false; web.close()
+            Music.find = find; Music.lookUp = lookUp; Settings.playerEngine = player; MusicFeed.offlineForTests = false; web.close()
         }
     }
 }

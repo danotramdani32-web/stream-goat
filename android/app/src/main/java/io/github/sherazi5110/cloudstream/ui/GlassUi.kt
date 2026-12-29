@@ -43,9 +43,9 @@ object Glass {
         !io.github.sherazi5110.cloudstream.Memory.saver
 
     /** Glass tint over the blur: deep ink, strong enough for white text over any poster. */
-    val tint: Color get() = Palette.ink(0.12f).copy(alpha = if (canBlur) 0.58f else 0.90f)
+    val tint: Color get() = Palette.ink(0.20f).copy(alpha = if (canBlur) 0.58f else 0.90f)
     /** For surfaces that can't blur what's behind them (another window, the video): nearly opaque. */
-    val solid: Color get() = Palette.ink(0.14f).copy(alpha = 0.95f)
+    val solid: Color get() = Palette.ink(0.20f).copy(alpha = 0.95f)
 }
 
 /**
@@ -167,7 +167,7 @@ fun Modifier.frost(shape: Shape): Modifier = composed {
 fun Modifier.barGlass(shape: Shape, elevation: Int = 14): Modifier = composed {
     if (!Palette.isGlass) return@composed this.shadow(elevation.dp, shape).background(Palette.bar, shape).border(1.dp, Color.White.copy(alpha = 0.12f), shape)
     val haze = Glass.LocalHaze.current
-    val ink = Palette.ink(0.24f)
+    val ink = Palette.ink(0.34f)
     val base = this.shadow(elevation.dp, shape, clip = false, ambientColor = Color.Black, spotColor = Color.Black).clip(shape)
     val filled = if (haze != null && Glass.canBlur)
         base.hazeEffect(haze, HazeStyle(backgroundColor = Palette.background, tint = HazeTint(ink.copy(alpha = 0.42f)), blurRadius = 24.dp, noiseFactor = 0.05f))
@@ -201,5 +201,18 @@ fun Modifier.artworkFade(h: List<Pair<Float, Float>>, v: List<Pair<Float, Float>
 
 /** A page's own background: the theme's colour, or nothing in the glass theme (the glass background shows). */
 fun Modifier.pageBackground(): Modifier = composed { if (Palette.isGlass) this else this.background(Palette.background) }
+
+/**
+ * A page that covers the one under it (the music and podcast players): the theme's colour, lit from the corner by the
+ * accent; in the glass theme the same glass background as everywhere. AMOLED stays black.
+ */
+fun Modifier.coverBackground(): Modifier = composed {
+    when {
+        Palette.isAmoled -> this.background(Palette.background)
+        Palette.isGlass -> this.glassBackdrop()
+        else -> this.background(Palette.background).background(Brush.linearGradient(listOf(
+            androidx.compose.ui.graphics.lerp(Palette.background, Palette.accent, 0.30f), Palette.background, Palette.background)))
+    }
+}
 
 internal fun Modifier.graphicsLayerAlpha(a: Float): Modifier = this.graphicsLayer { alpha = a }

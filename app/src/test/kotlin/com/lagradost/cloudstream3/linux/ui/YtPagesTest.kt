@@ -2,6 +2,7 @@ package com.lagradost.cloudstream3.linux.ui
 
 import com.lagradost.cloudstream3.linux.FakeYouTube
 import com.lagradost.cloudstream3.linux.Platform
+import com.lagradost.cloudstream3.linux.TestScreen
 import com.lagradost.cloudstream3.linux.yt.Yt
 import com.liskovsoft.mediaserviceinterfaces.data.CommentItem
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup
@@ -102,15 +103,13 @@ class YtPagesTest {
     private fun texts(root: Node) = root.lookupAll(".label").filterIsInstance<Label>().filter { l -> generateSequence(l as Node) { it.parent }.all { it.isVisible } }.map { it.text }
 
     @Test fun `home, the watch page, comments, back and the small player`() {
-        val screen = runCatching { val l = CountDownLatch(1); javafx.application.Platform.startup { l.countDown() }; l.await(10, TimeUnit.SECONDS) }
-            .getOrElse { it is IllegalStateException && "already" in it.message.orEmpty() }
-        if (!screen) { println("no screen; skipping"); return }
+        if (!TestScreen.available) { println("no screen; skipping"); return }
         Platform.init()
         javafx.application.Platform.setImplicitExit(false)
         val home = (0 until 40).map { video(it, live = it == 5, watched = if (it % 7 == 2) 60 else 0) }
         val nextUp = (100 until 124).map { video(it, watched = if (it == 101) 45 else 0) }
         paint(home + nextUp)
-        val comments = (1..8).map { n -> fake<CommentItem>("getId" to "c$n", "getAuthorName" to "@viewer$n", "getPublishedDate" to "$n days ago", "getLikeCount" to "${n * 12}", "getReplyCount" to "4", "getNestedCommentsKey" to "replies$n",
+        val comments = (1..8).map { n -> fake<CommentItem>("getId" to "c$n", "getAuthorName" to "@viewer$n", "getPublishedDate" to "$n days ago", "getLikeCount" to "${n * 12}", "getReplyCount" to if (n == 3) null else "4", "getNestedCommentsKey" to "replies$n",
             "getMessage" to if (n == 2) (1..12).joinToString("\n") { "Track $it: this one goes on for a while so that it needs its own line" } else "This album is on repeat since the day it came out, number $n in the list for me") }
         val meta = fake<MediaItemMetadata>("getTitle" to "P-POP CULTURE - Full Album | Karan Aujla | Latest Punjabi Songs", "getAuthor" to "Karan Aujla", "getChannelId" to "UC0", "getViewCount" to "121,482,114 views",
             "getPublishedDate" to "Aug 22, 2025", "getSubscriberCount" to "9.42M subscribers", "getLikeCount" to "867K", "getCommentsKey" to "comments", "getNewestCommentsKey" to "newest", "getCommentsCount" to "26K",
@@ -123,7 +122,8 @@ class YtPagesTest {
         fun plays(where: String) { if (web != null) until("the video going on $where") { YtSession.playing && !YtSession.loading && YtSession.position > 0 } }
         YtSession.details = { meta }
         YtFeed.offlineForTests = true
-        YtComments.read = { key -> when { key.startsWith("replies") -> listOf(fake<CommentItem>("getId" to "r$key", "getAuthorName" to "@other", "getMessage" to "Same here!")) to null; else -> comments to "more" } }
+        YtComments.read = { key -> when { key == "more-answers" -> listOf(fake<CommentItem>("getId" to "last", "getAuthorName" to "@other", "getMessage" to "Me too")) to null
+            key.startsWith("replies") -> listOf(fake<CommentItem>("getId" to "r$key", "getAuthorName" to "@other", "getMessage" to "Same here!")) to "more-answers"; else -> comments to "more" } }
         try {
             fx {
                 val stage = Stage()
@@ -153,6 +153,11 @@ class YtPagesTest {
             picture("comments")
             fx { click(window.lookupAll(".yt-replies").first()) }
             until("the replies") { window.lookupAll(".yt-comment-row").size == 9 && "Hide replies" in texts(window) }
+            // A long thread comes in parts, and one that doesn't say how many replies it has opens too.
+            fx { click(window.lookupAll(".yt-chip").first { (it as Label).text == "More replies" }) }
+            until("the rest of the replies") { window.lookupAll(".yt-comment-row").size == 10 && "More replies" !in texts(window) }
+            fx { click(window.lookupAll(".yt-replies").first { (it as Label).text == "Replies ›" }) }
+            until("the third one's replies") { window.lookupAll(".yt-comment-row").size == 11 }
 
             // Back closes the comments first, then the page; the video goes on in the small player.
             fx { window.back() }
@@ -184,6 +189,68 @@ class YtPagesTest {
         } finally {
             fx { Theme.apply(ThemePreset.entries.first()); YtSession.close(); window.stage.hide() }
             YtSession.find = find; YtSession.details = details; YtComments.read = read; YtFeed.offlineForTests = false; web?.close()
+        }
+    }
+
+    private fun chips(text: String) = window.lookupAll(".yt-chip").filterIsInstance<Label>().filter { it.text == text && it.isVisible }
+
+    @Test fun `a channel's page - banner, tabs, Shorts and posts`() {
+        if (!TestScreen.available) { println("no screen; skipping"); return }
+        Platform.init()
+        javafx.application.Platform.setImplicitExit(false)
+        fun of(range: IntRange, short: Boolean = false) = range.map { i -> video(i).let { it.copy(subtitle = "TDP Fyp • ${it.subtitle.substringAfter(" • ")}", shorts = short, thumbnail = if (short) ytThumbnail(it) else null, channelId = "UCtdp") } }
+        val videos = of(0..29); val shorts = of(40..57, short = true); val list = of(60..64)
+        paint(videos + shorts + list)
+        // The channel's pictures: any would do.
+        val head = com.lagradost.cloudstream3.linux.yt.YtChannel.Head("TDP Fyp", "@tdpfyp", listOf("666K subscribers", "8.3K videos"),
+            "Clips and full episodes of the podcast, new ones every day at 6 pm. For business: write to the address on the channel's website. Follow the show on every platform, the links are all in the videos' descriptions, thank you for watching and see you in the next one.",
+            ytThumbnail(videos[3]), ytThumbnail(videos[7]), hasPosts = true)
+        val posts = (1..3).map { n -> com.liskovsoft.mediaserviceinterfaces.data.CommunityPost("post$n", "TDP Fyp", "UCtdp", null, "$n days ago",
+            listOf(com.liskovsoft.mediaserviceinterfaces.data.CommunityPost.TextRun("Post number $n: which guest should come back?", null, null, null)), "${n}K", null,
+            if (n == 1) com.liskovsoft.mediaserviceinterfaces.data.CommunityPost.Attachment(null, null, com.liskovsoft.mediaserviceinterfaces.data.CommunityPost.Poll(listOf("The first one", "The second one"), "4K votes"))
+            else if (n == 2) com.liskovsoft.mediaserviceinterfaces.data.CommunityPost.Attachment(null, com.liskovsoft.mediaserviceinterfaces.data.CommunityPost.AttachedVideo(videos[2].videoId!!, videos[2].title, null, "10:00", "TDP Fyp"), null) else null,
+            null, false, null, null) }
+        YtFeed.offlineForTests = true
+        try {
+            fx {
+                val stage = Stage()
+                window = AppWindow(stage)
+                stage.scene = Scene(window, 1366.0, 820.0).apply { stylesheets += DesktopApp::class.java.getResource("/ui/theme.css")!!.toExternalForm() }
+                stage.show()
+                window.hideSplash()
+                window.show(Tab.YOUTUBE)
+                // As a card of a video opens it: the channel, with the video's own record.
+                openYt(videos[0].channel()!!)
+            }
+            fun page() = generateSequence(window.lookup(".yt-channel-name")) { it.parent }.first { it is YtChannelPage } as YtChannelPage
+            until("the page") { window.lookup(".yt-channel-name") != null }
+            assertTrue(fx { "Nothing here" !in texts(window) })
+            fx { page().forTests(head, listOf(Yt.Row("Videos", videos, null), Yt.Row("Shorts", shorts, null), Yt.Row("Podcast clips, season 2", list, null)), posts) }
+            until("its videos") { window.lookupAll(".yt-card").size == 30 }
+            val said = fx { texts(window) }
+            for (w in listOf("@tdpfyp", "666K subscribers • 8.3K videos", "Subscribe", "Videos", "Shorts", "Podcast clips, season 2", "Posts", "Sort")) assertTrue(w in said, "$w isn't on the page: $said")
+            assertTrue(said.none { it.startsWith("TDP Fyp •") }, "the channel's name is on its own cards")
+            picture("channel")
+            fx { click(chips("Shorts").single()) }
+            until("its Shorts") { window.lookupAll(".yt-card").let { c -> c.size == 18 && c.first().let { it.layoutBounds.height > it.layoutBounds.width } } }
+            picture("channel-shorts")
+            fx { click(chips("Podcast clips, season 2").single()) }
+            until("the playlist") { window.lookupAll(".yt-card").size == 5 }
+            assertTrue(fx { chips("Sort").isEmpty() }, "a playlist can't be sorted")
+            fx { click(chips("Posts").single()) }
+            until("its posts") { "Post number 1: which guest should come back?" in texts(window) && window.lookupAll(".yt-card").isEmpty() }
+            picture("channel-posts")
+            fx { click(chips("Videos").single()) }
+            until("the videos again") { window.lookupAll(".yt-card").size == 30 }
+            // YouTube sends the rest of the page later: what's open stays.
+            fx { page().use(listOf(Yt.Row("Videos", videos, null), Yt.Row("Shorts", shorts, null), Yt.Row("Podcast clips, season 2", list, null), Yt.Row("Live", list, null))) }
+            until("the new tab") { chips("Live").size == 1 }
+            assertEquals(30, fx { window.lookupAll(".yt-card").size })
+            fx { window.back() }
+            until("the page closed") { window.lookup(".yt-channel-name") == null }
+        } finally {
+            fx { window.stage.hide() }
+            YtFeed.offlineForTests = false
         }
     }
 

@@ -53,7 +53,7 @@ internal class DebridPage(private val page: SettingsPage, private val indexing: 
 
         val card = VBox(12.0).apply { styleClass += "card"; pad(16.0, 18.0); maxWidth = 860.0 }
         if (kind.codeSignIn) {
-            val code = label("", "h1").apply { style = "-fx-font-size: 34px; -fx-text-fill: -cs-accent;" }
+            val code = label("", "h1").apply { style = "-fx-font-size: 34px; -fx-text-fill: -cs-accent-text;" }
             val go = button("Open ${kind.site}", Icons.OPEN, "btn-accent", "btn-small") {}
             val copy = button("Copy code", Icons.COPY, "btn-ghost", "btn-small") { Clipboard.getSystemClipboard().setContent(ClipboardContent().apply { putString(code.text) }) }
             val box = vbox(8.0, code, hbox(10.0, go, copy)).apply { isVisible = false; isManaged = false }

@@ -178,7 +178,7 @@ internal fun GeneralSection() {
                 Text(api.mainUrl, style = MaterialTheme.typography.bodySmall, color = if (custom != null) Palette.accent else Palette.muted,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (custom != null) Text("changed", style = MaterialTheme.typography.labelSmall, color = Palette.accent)
+            if (custom != null) Text("changed", style = MaterialTheme.typography.labelSmall, color = Palette.accentText)
         }
     }
     editing?.let { api ->

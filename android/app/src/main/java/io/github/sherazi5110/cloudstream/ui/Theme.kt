@@ -8,6 +8,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -182,7 +184,7 @@ object Palette {
         ThemeMode.DARK -> Color(0xFF0C0C10)
         ThemeMode.AMOLED -> Color(0xFF000000)
         ThemeMode.MIDNIGHT -> Color(0xFF0A0F1C)
-        ThemeMode.GLASS -> ink(0.08f)
+        ThemeMode.GLASS -> ink(0.15f)
     })
     val rail: Color get() = tinted(when (mode) {
         ThemeMode.CINEMA -> Color(0xFF0A1014)
@@ -207,7 +209,7 @@ object Palette {
     })
     val isGlass: Boolean get() = mode == ThemeMode.GLASS
     /** Near-black with [t] of the accent in it: the glass theme's dark tones, all from the chosen colour (never a fixed purple). */
-    fun ink(t: Float): Color = androidx.compose.ui.graphics.lerp(Color(0xFF0B0B0C), accent, t)
+    fun ink(t: Float, of: Color = accent): Color = androidx.compose.ui.graphics.lerp(Color(0xFF0B0B0B), of, t)
     /** AMOLED black: pages stay pure black, with no coloured glow behind them. */
     val isAmoled: Boolean get() = mode == ThemeMode.AMOLED
     /** Bars, sheets and dialogs over pictures: see-through glass when blur is on, else solid. */
@@ -235,6 +237,13 @@ object Palette {
     }
     /** The accent: the chosen colour, or the artwork's when "Colours from artwork" is on. */
     val accent: Color get() = ThemeState.artwork?.takeIf { ThemeState.fromArtwork } ?: colorOf(ThemeState.accentHex)
+    /** The accent as text on a page: lighter in the glass theme, whose pages have the same colour behind them. */
+    val accentText: Color get() = if (mode == ThemeMode.GLASS) androidx.compose.ui.graphics.lerp(accent, Color.White, 0.50f) else accent
+    /** [c] as light behind text: bright colours (gold, green) deeper, so white and grey text keeps its contrast. */
+    fun glow(c: Color): Color {
+        val f = Math.pow((0.17 / c.luminance().coerceAtLeast(0.01f)).coerceAtMost(1.0), 1 / 2.2).toFloat()
+        return Color(c.red * f, c.green * f, c.blue * f)
+    }
     /** The second colour of gradients (the accent itself when none is chosen). */
     val accent2: Color get() = ThemeState.accent2Hex?.let { colorOf(it) }?.takeIf { !ThemeState.fromArtwork || ThemeState.artwork == null } ?: accent
     /** Main buttons and selected chips: the accent, or a gradient to the second colour. */
@@ -245,6 +254,8 @@ object Palette {
     val muted: Color get() = when (mode) {
         ThemeMode.MIDNIGHT -> Color(0xFF9AA6C2)
         ThemeMode.CINEMA -> Color(0xFF9DB0BC)
+        // Glass: light grey with a touch of the colour (the usual grey leans blue).
+        ThemeMode.GLASS -> androidx.compose.ui.graphics.lerp(Color(0xFFB4B4B4), accent, 0.14f)
         else -> Color(0xFFA1A1AA)
     }
     /** The remote's selection ring. */
@@ -271,11 +282,15 @@ private fun Color.luminance(): Float = androidx.compose.ui.graphics.Color(red, g
 
 /** Liquid glass: soft light in the chosen colour (and its second one, when set) over near-black ink of the same colour. */
 @Composable
-fun GlassBackdrop(modifier: Modifier = Modifier) {
-    val a = Palette.accent
-    val b = Palette.accent2.let { if (it == a) nearHue(a, -3f) else it }
-    val ink = listOf(Palette.ink(0.13f), Palette.ink(0.09f), Palette.ink(0.03f))
-    androidx.compose.foundation.Canvas(modifier) {
+fun GlassBackdrop(modifier: Modifier = Modifier) = androidx.compose.foundation.layout.Box(modifier.glassBackdrop())
+
+/** The glass theme's background, drawn behind what this is on. */
+fun Modifier.glassBackdrop(): Modifier = composed {
+    val a = Palette.glow(Palette.accent)
+    val b = if (Palette.accent2 == Palette.accent) nearHue(a, -3f) else Palette.glow(Palette.accent2)
+    // The whole page in the colour, not only the lit corners: they used to fade to plain black.
+    val ink = listOf(Palette.ink(0.27f), Palette.ink(0.23f), Palette.ink(0.21f))
+    drawBehind {
         drawRect(Brush.linearGradient(ink))
         fun blob(cx: Float, cy: Float, r: Float, c: Color) = drawCircle(
             Brush.radialGradient(listOf(c, c.copy(alpha = 0f)), center = androidx.compose.ui.geometry.Offset(size.width * cx, size.height * cy), radius = size.maxDimension * r),

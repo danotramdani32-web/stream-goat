@@ -134,7 +134,7 @@ fun TopNav(modifier: Modifier = Modifier) {
 private fun Wordmark(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Text("Stream", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Palette.text, fontFamily = Inter)
-        Text("Goat", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Palette.accent, fontFamily = Inter, modifier = Modifier.padding(start = 4.dp))
+        Text("Goat", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Palette.accentText, fontFamily = Inter, modifier = Modifier.padding(start = 4.dp))
     }
 }
 

@@ -121,7 +121,7 @@ private fun OtherExtensions(c: PlayerController) {
                 }
             }
         }
-        c.otherSearch?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.accent, maxLines = 1, modifier = Modifier.weight(1f, fill = false)) }
+        c.otherSearch?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.accentText, maxLines = 1, modifier = Modifier.weight(1f, fill = false)) }
     }
     // Once other extensions added sources: one chip per extension, to see only its sources.
     val names = (listOf(c.api.name) + c.links.map { c.extensionOf(it) }).distinct().filter { n -> c.links.any { c.extensionOf(it) == n } }
@@ -203,7 +203,7 @@ fun SourcesPanel(all: List<ExtractorLink>, currentUrl: String?, searching: Boole
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Sources", style = MaterialTheme.typography.headlineSmall)
                 Text(if (shown.size == rows.size) "  ${rows.size}" else "  ${shown.size} of ${rows.size}", style = MaterialTheme.typography.titleMedium, color = Palette.muted)
-                if (searching) Text("   still looking…", style = MaterialTheme.typography.bodySmall, color = Palette.accent)
+                if (searching) Text("   still looking…", style = MaterialTheme.typography.bodySmall, color = Palette.accentText)
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.focusRequester(close)) { IconAction(Icons.Filled.Close, "Close") { onClose() } }
             }

@@ -169,7 +169,7 @@ internal class YtFeedView(place: YtPlace) : StackPane() {
         if (shelfBox.children.size > shelves.size) shelfBox.children.clear()
         for (i in shelfBox.children.size until shelves.size) shelfBox.children += Shelf(shelves[i].title).apply {
             styleClass += "yt-shelf"
-            shelves[i].items.forEach { add(VideoCard(it, SHELF_CARD, ::openYt)) }
+            shelves[i].items.forEach { add(VideoCard(it, SHELF_CARD, action = ::openYt)) }
         }
         shelfBox.isManaged = shelves.isNotEmpty()
         val inRows = shelves.flatMapTo(HashSet()) { r -> r.items.mapNotNull { it.key } }
@@ -466,7 +466,7 @@ class YtSignInSheet : StackPane(), Disposable {
         label("Open this page on this computer or your phone, and sign in with Google:", "muted"),
         hbox(10.0, label("youtube.com/activate", "h3"), button("Open the page", Icons.OPEN, "btn-accent", "btn-small") { Os.open("https://www.youtube.com/activate") }),
         label("and enter this code:", "muted"),
-        hbox(10.0, label(code, "h1").apply { style = "-fx-font-family: monospace; -fx-text-fill: -cs-accent;" }, button("Copy", Icons.COPY, "btn-ghost", "btn-small") {
+        hbox(10.0, label(code, "h1").apply { style = "-fx-font-family: monospace; -fx-text-fill: -cs-accent-text;" }, button("Copy", Icons.COPY, "btn-ghost", "btn-small") {
             Clipboard.getSystemClipboard().setContent(ClipboardContent().apply { putString(code) }); Toasts.show("Code copied")
         }),
         label("The same account is used in YouTube and Music. This moves on by itself.", "muted").apply { isWrapText = true }) }

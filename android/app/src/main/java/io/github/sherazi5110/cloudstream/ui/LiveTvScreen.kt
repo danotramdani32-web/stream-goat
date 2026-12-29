@@ -142,7 +142,7 @@ private fun LogoImage(url: String, name: String, modifier: Modifier, shape: andr
     // Decoded at most 192 px: some lists point at logos thousands of pixels wide, and scrolling a long channel list
     // ran the app out of memory (#122).
     val request = remember(url) { coil3.request.ImageRequest.Builder(ctx).data(url).allowHardware(false).size(192, 192).build() }
-    val bg = when (dark) { true -> Color(0xFFEDEDF2); false -> Color(0xFF1B1B22); null -> Color.Transparent }
+    val bg = when (dark) { true -> Color(0xFFEFEFEF); false -> Color(0xFF1C1C1C); null -> Color.Transparent }
     AsyncImage(request, name, contentScale = ContentScale.Fit,
         onSuccess = { st -> if (dark == null) dark = LogoTone.isDark(url, st.result.image) },
         modifier = modifier.background(bg, shape).padding(pad))
@@ -190,7 +190,7 @@ private fun LiveBadge(modifier: Modifier = Modifier, label: String = "LIVE") {
 @Composable
 private fun RegionBadge(modifier: Modifier = Modifier) {
     Text("Region-locked", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White,
-        modifier = modifier.background(Color(0xCC111118), RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+        modifier = modifier.background(Color(0xCC111111), RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
 }
 
 private fun progressOf(p: LiveTv.Programme, now: Long) = ((now - p.start).toFloat() / (p.stop - p.start).coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -443,7 +443,7 @@ private fun LiveContent(all: List<LiveTv.Channel>, now: Long, guideVersion: Int,
     val chipRowOf: @Composable (Boolean) -> Unit = { withGroups -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             checking?.let { (done, working) ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Checking channels… $done of $checkTotal · $working work", style = MaterialTheme.typography.labelLarge, color = Palette.accent)
+                    Text("Checking channels… $done of $checkTotal · $working work", style = MaterialTheme.typography.labelLarge, color = Palette.accentText)
                     Text("Stop", style = MaterialTheme.typography.labelMedium, modifier = Modifier.card(RoundedCornerShape(50)) { checkJob?.cancel(); checking = null; healthVersion++ }
                         .background(Palette.surfaceHigh, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp))
                 }

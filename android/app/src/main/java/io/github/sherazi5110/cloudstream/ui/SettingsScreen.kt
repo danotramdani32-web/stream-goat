@@ -284,7 +284,7 @@ private fun SectionContent(s: Section) {
 }
 
 @Composable
-internal fun Heading(text: String) = Text(text, style = MaterialTheme.typography.titleSmall, color = Palette.accent,
+internal fun Heading(text: String) = Text(text, style = MaterialTheme.typography.titleSmall, color = Palette.accentText,
     modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
 
 @Composable
@@ -638,7 +638,7 @@ internal fun MusicSettings() {
 }
 
 @Composable
-private fun MusicHeading(text: String) = Text(text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Palette.accent,
+private fun MusicHeading(text: String) = Text(text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Palette.accentText,
     letterSpacing = 1.5.sp, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
 
 /** A setting with a few values: its name and what it does, then ‹ value ›. ← / → (or the arrows) change it; OK goes to the next. */
@@ -667,7 +667,7 @@ internal fun <T> StepRow(title: String, text: String?, values: List<T>, value: T
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous", tint = Palette.muted,
             // Mouse and touch only: the row itself takes the remote (a focusable arrow showed no selection).
             modifier = Modifier.size(40.dp).clip(CircleShape).focusProperties { canFocus = false }.clickable { step(-1) }.padding(8.dp))
-        Text(label(value), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Palette.accent, maxLines = 1,
+        Text(label(value), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Palette.accentText, maxLines = 1,
             modifier = Modifier.widthIn(min = 56.dp).background(Palette.accent.copy(alpha = 0.14f), RoundedCornerShape(50))
                 .border(1.dp, Palette.accent.copy(alpha = 0.3f), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -1022,7 +1022,7 @@ private fun AboutSection() {
         Column(Modifier.padding(start = 12.dp)) {
             Text("Stream Goat", style = MaterialTheme.typography.headlineSmall)
             Text("Version ${versionName ?: "?"}", style = MaterialTheme.typography.bodySmall)
-            Text("Created by Syed Ali Hamza", style = MaterialTheme.typography.bodyMedium, color = Palette.accent)
+            Text("Created by Syed Ali Hamza", style = MaterialTheme.typography.bodyMedium, color = Palette.accentText)
         }
     }
     PillButton("Source code on GitHub", null, primary = false, compact = true) {
@@ -1176,7 +1176,7 @@ private fun TrackingSection() {
                 }
             }
             if (s == io.github.sherazi5110.cloudstream.Trackers.Service.SIMKL) pin?.let { p ->
-                Text("Go to ${p.url} and enter ${p.code}", style = MaterialTheme.typography.titleLarge, color = Palette.accent, modifier = Modifier.padding(top = 8.dp))
+                Text("Go to ${p.url} and enter ${p.code}", style = MaterialTheme.typography.titleLarge, color = Palette.accentText, modifier = Modifier.padding(top = 8.dp))
             }
         }
     }
@@ -1200,7 +1200,7 @@ private fun WeTrakrSection() {
         !io.github.sherazi5110.cloudstream.WeTrakr.available -> Hint("Not available in this build yet.")
         connected -> {
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("✓ Connected to WeTrakr", style = MaterialTheme.typography.titleSmall, color = Palette.accent, modifier = Modifier.weight(1f))
+                Text("✓ Connected to WeTrakr", style = MaterialTheme.typography.titleSmall, color = Palette.accentText, modifier = Modifier.weight(1f))
                 PillButton("Disconnect", null, primary = false, compact = true) {
                     io.github.sherazi5110.cloudstream.WeTrakr.disconnect(); connected = false; status = null
                 }
@@ -1232,7 +1232,7 @@ private fun WeTrakrSection() {
         code != null -> {
             val c = code!!
             Text("Go to ${c.url.removePrefix("https://")} on your phone or computer and enter:", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
-            Text(c.userCode, style = MaterialTheme.typography.displaySmall, color = Palette.accent, modifier = Modifier.padding(vertical = 6.dp))
+            Text(c.userCode, style = MaterialTheme.typography.displaySmall, color = Palette.accentText, modifier = Modifier.padding(vertical = 6.dp))
             if (App.isTv) {
                 val qr = remember(c.url) { qrBitmap(c.url + "?code=" + c.userCode, 480).asImageBitmap() }
                 androidx.compose.foundation.Image(qr, "QR code for WeTrakr", Modifier.size(180.dp).background(Color.White, RoundedCornerShape(8.dp)).padding(8.dp))

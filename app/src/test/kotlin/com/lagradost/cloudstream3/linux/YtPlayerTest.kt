@@ -31,9 +31,7 @@ class YtPlayerTest {
     }
 
     @Test fun `a video with its sound in another file plays, changes quality and survives refused links`() {
-        val screen = runCatching { val l = CountDownLatch(1); javafx.application.Platform.startup { l.countDown() }; l.await(10, TimeUnit.SECONDS) }
-            .getOrElse { it is IllegalStateException && "already" in it.message.orEmpty() }
-        if (!screen || !Mpv.available || !FakeYouTube.possible) { println("no screen, libmpv or ffmpeg; skipping"); return }
+        if (!TestScreen.available || !Mpv.available || !FakeYouTube.possible) { println("no screen, libmpv or ffmpeg; skipping"); return }
         Platform.init()
         val web = FakeYouTube()
         val asked = web.asked
@@ -75,9 +73,7 @@ class YtPlayerTest {
 
     /** VLC plays where mpv isn't there: YouTube's files don't say how long they are, and it ignored every jump in them. */
     @Test fun `VLC jumps in a video and a song too, and one paused while it opens stays paused`() {
-        val screen = runCatching { val l = CountDownLatch(1); javafx.application.Platform.startup { l.countDown() }; l.await(10, TimeUnit.SECONDS) }
-            .getOrElse { it is IllegalStateException && "already" in it.message.orEmpty() }
-        if (!screen || !FakeYouTube.possible || !Mpv.available || Vlc.factory == null) { println("no screen, VLC or ffmpeg; skipping"); return }
+        if (!TestScreen.available || !FakeYouTube.possible || !Mpv.available || Vlc.factory == null) { println("no screen, VLC or ffmpeg; skipping"); return }
         Platform.init()
         val web = FakeYouTube()
         val find = YtSession.find; val details = YtSession.details; val sound = Music.find; val player = Settings.playerEngine

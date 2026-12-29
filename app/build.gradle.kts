@@ -1,3 +1,5 @@
+import java.time.Duration
+
 plugins {
     kotlin("jvm")
     application
@@ -64,6 +66,8 @@ application {
 
 tasks.test {
     useJUnitPlatform()
+    // The whole suite takes a few minutes: one that waits for ever fails here, not after GitHub's six hours.
+    timeout.set(Duration.ofMinutes(25))
     // The tests load the example extension both as a real Dalvik .cs3 and as a cross-platform .jar.
     val repo = project(":examples:InternetArchiveProvider").layout.buildDirectory.dir("repo")
     val demo = project(":tests:DemoProvider").layout.buildDirectory.dir("repo")

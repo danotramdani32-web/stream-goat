@@ -99,16 +99,17 @@ internal fun ytAvatar(name: String?, url: String?, size: Double, accent: Boolean
  * A video as on YouTube's TV app and on Android: the picture with rounded corners (its length or LIVE on it, how far you
  * watched along its foot), then the title and the channel under it with the channel's initial. A right click opens the channel.
  */
-class VideoCard(val item: Yt.Item, width: Double? = null, action: (Yt.Item) -> Unit) : VBox(10.0) {
+class VideoCard(val item: Yt.Item, width: Double? = null, /** A Short: upright. */ tall: Boolean = false, /** On this channel's own page: its name isn't repeated. */ ofChannel: String? = null, action: (Yt.Item) -> Unit) : VBox(10.0) {
     init {
         styleClass += "yt-card"
         width?.let { minWidth = it; prefWidth = it; maxWidth = it }
         val view = ImageView()
-        val picture = AspectBox().apply { styleClass += "yt-picture"; children += view }
+        val picture = AspectBox(if (tall) 16.0 / 9 else 9.0 / 16).apply { styleClass += "yt-picture"; children += view }
         view.fitWidthProperty().bind(picture.widthProperty())
         view.fitHeightProperty().bind(picture.heightProperty())
         roundedClip(picture, 16.0)
-        Images.load(view, ytThumbnail(item), 360.0, 202.5, bias = 0.5)
+        if (tall) Images.load(view, item.thumbnail?.let(::webAddress) ?: ytThumbnail(item), 220.0, 391.0, bias = 0.5)
+        else Images.load(view, ytThumbnail(item), 360.0, 202.5, bias = 0.5)
         val badge = when {
             item.live -> "LIVE"
             item.isPlaylist -> if (item.videoId != null) "Mix" else "Playlist"
@@ -128,13 +129,14 @@ class VideoCard(val item: Yt.Item, width: Double? = null, action: (Yt.Item) -> U
             StackPane.setAlignment(this, Pos.BOTTOM_LEFT)
         }
         val words = vbox(3.0, label(item.title, "yt-card-title").apply { isWrapText = true; maxHeight = 40.0; alignment = Pos.TOP_LEFT })
-        if (item.subtitle.isNotBlank()) words.children += label(item.subtitle, "muted", "small").apply { isWrapText = true; maxHeight = 34.0; alignment = Pos.TOP_LEFT }
+        val under = if (ofChannel == null) item.subtitle else item.subtitle.split(" • ").filter { !it.trim().equals(ofChannel, ignoreCase = true) }.joinToString(" • ")
+        if (under.isNotBlank()) words.children += label(under, "muted", "small").apply { isWrapText = true; maxHeight = 34.0; alignment = Pos.TOP_LEFT }
         words.minWidth = 0.0
         HBox.setHgrow(words, Priority.ALWAYS)
-        children += listOf(picture, HBox(10.0, ytAvatar(item.subtitle.ifBlank { item.title }, null, 32.0, accent = true), words).apply { padding = Insets(0.0, 2.0, 4.0, 2.0) })
+        children += listOf(picture, (if (ofChannel != null) HBox(words) else HBox(10.0, ytAvatar(item.subtitle.ifBlank { item.title }, null, 32.0, accent = true), words)).apply { padding = Insets(0.0, 2.0, 4.0, 2.0) })
         onClick { action(item) }
-        item.channel()?.takeIf { !item.isChannel }?.let { channel ->
-            setOnContextMenuRequested { e -> Nav.window.push(YouTubeListPage(YtPlace.Channel(channel))); e.consume() }
+        item.channel()?.takeIf { !item.isChannel && ofChannel == null }?.let { channel ->
+            setOnContextMenuRequested { e -> Nav.window.push(YtChannelPage(channel)); e.consume() }
         }
     }
 }
@@ -142,7 +144,7 @@ class VideoCard(val item: Yt.Item, width: Double? = null, action: (Yt.Item) -> U
 /** Opens what a card stands for: a channel's or playlist's page, else the watch page (a mix plays, with the whole list as Up next). */
 internal fun openYt(item: Yt.Item) {
     when {
-        item.isChannel -> Nav.window.push(YouTubeListPage(YtPlace.Channel(item)))
+        item.isChannel -> Nav.window.push(YtChannelPage(item))
         item.isPlaylist && item.videoId == null -> Nav.window.push(YouTubeListPage(YtPlace.Playlist(item)))
         else -> Nav.window.watchYt(item)
     }

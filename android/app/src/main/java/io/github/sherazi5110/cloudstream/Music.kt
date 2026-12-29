@@ -410,8 +410,8 @@ object Music {
     fun stop() { savePlace(); player.stop(); current = null; playing = false; MusicService.update() }
 
     /** Screenshot tests: a song playing and YouTube Music's Home, without the internet. */
-    internal fun showForTests(now: Track?, list: List<Track>, at: Long, quick: List<Track>, shelves: List<io.github.sherazi5110.cloudstream.yt.YtMusic.Shelf>) {
-        current = now; queue = list; position = at; length = (now?.seconds ?: 0) * 1000; playing = now != null
+    internal fun showForTests(now: Track?, list: List<Track>, at: Long, quick: List<Track>, shelves: List<io.github.sherazi5110.cloudstream.yt.YtMusic.Shelf>, on: Boolean = now != null) {
+        current = now; queue = list; position = at; length = (now?.seconds ?: 0) * 1000; playing = on
         ytmQuick = quick; ytmShelves = shelves
     }
 

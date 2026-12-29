@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -74,6 +75,7 @@ import io.github.sherazi5110.cloudstream.yt.Yt
 import io.github.sherazi5110.cloudstream.yt.YouTubeApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.rx3.awaitFirstOrNull
 import kotlinx.coroutines.withContext
@@ -209,37 +211,73 @@ internal class YtComments {
         private set
     /** Replies by the comment's own key: empty while they load; not there when closed. */
     val replies = androidx.compose.runtime.mutableStateMapOf<String, List<CommentItem>>()
+    /** The next part of a long thread of replies, by the comment's own key. */
+    val moreReplies = androidx.compose.runtime.mutableStateMapOf<String, String>()
+    /** The next comments didn't come: a button asks again. */
+    var failed by mutableStateOf(false)
+        private set
     /** Bumped by a change of order: an answer for the old order is dropped. */
     private var turn = 0
 
     fun sort(newestFirst: Boolean) {
         if (newestFirst == newest) return
-        turn++; list.clear(); replies.clear(); more = null; loading = false; newest = newestFirst
+        turn++; list.clear(); replies.clear(); moreReplies.clear(); more = null; loading = false; failed = false; newest = newestFirst
     }
 
-    suspend fun load(key: String) {
+    // The lists change only on the main thread, whoever asks: written from another one while the page was drawing, a
+    // thread's answers didn't show.
+    private suspend fun onMain(block: suspend () -> Unit) = withContext(Dispatchers.Main.immediate) { block() }
+
+    suspend fun load(key: String) = onMain { comments(key) }
+    private suspend fun comments(key: String) {
         val mine = turn
-        loading = true
+        loading = true; failed = false
         val g = read(key)
         if (mine != turn) return
         loading = false
+        // No answer: what's there stays, and so does the way to the next ones.
+        if (g == null && list.isNotEmpty()) { failed = true; return }
         // Not isEmpty: the engine calls every comment without replies that, so they never showed.
         val seen = list.mapNotNull { it.id }.toHashSet()
         list += g?.comments.orEmpty().filterNotNull().filter { (!it.message.isNullOrBlank() || it.imageUrl != null) && (it.id == null || seen.add(it.id!!)) }
-        more = g?.nextCommentsKey
+        more = g?.nextCommentsKey?.takeIf { it != key }
     }
 
-    suspend fun toggleReplies(c: CommentItem) {
+    /** The next comments, when the end of the list comes near. */
+    suspend fun loadMore() { val key = more; if (key != null && !loading) load(key) }
+
+    suspend fun toggleReplies(c: CommentItem) = onMain { toggle(c) }
+    private suspend fun toggle(c: CommentItem) {
         val key = c.nestedCommentsKey ?: return
-        if (replies.remove(key) != null) return
+        if (replies.remove(key) != null) { moreReplies.remove(key); return }
         replies[key] = emptyList()
-        val found = read(key)?.comments.orEmpty().filterNotNull().filter { !it.message.isNullOrBlank() && it.id != c.id }
+        val g = read(key)
+        val found = texts(g, c)
         if (key !in replies) return
-        if (found.isEmpty()) { replies.remove(key); App.toast("YouTube didn't send the replies") } else replies[key] = found
+        if (found.isEmpty()) { replies.remove(key); App.toast("YouTube didn't send the replies") }
+        else { replies[key] = found; g?.nextCommentsKey?.let { moreReplies[key] = it } }
     }
 
-    private suspend fun read(key: String) =
-        withContext(Dispatchers.IO) { runCatching { Yt.service.commentsService.getCommentsObserve(key).awaitFirstOrNull() }.getOrNull() }
+    /** The rest of a long thread, a part at a time. */
+    suspend fun loadMoreReplies(c: CommentItem) = onMain { rest(c) }
+    private suspend fun rest(c: CommentItem) {
+        val key = c.nestedCommentsKey ?: return
+        val next = moreReplies.remove(key) ?: return
+        val g = read(next)
+        val have = replies[key] ?: return
+        if (g == null) { moreReplies[key] = next; App.toast("YouTube didn't send the replies"); return }
+        val seen = have.mapNotNull { it.id }.toHashSet()
+        replies[key] = have + texts(g, c).filter { it.id == null || it.id !in seen }
+        g.nextCommentsKey?.takeIf { it != next }?.let { moreReplies[key] = it }
+    }
+
+    private fun texts(g: com.liskovsoft.mediaserviceinterfaces.data.CommentGroup?, of: CommentItem) =
+        g?.comments.orEmpty().filterNotNull().filter { (!it.message.isNullOrBlank() || it.imageUrl != null) && it.id != of.id }
+
+    private suspend fun read(key: String) = withContext(Dispatchers.IO) { runCatching { ask(key) }.getOrNull() }
+
+    /** Where comments come from (tests put their own here). */
+    internal var ask: suspend (String) -> com.liskovsoft.mediaserviceinterfaces.data.CommentGroup? = { Yt.service.commentsService.getCommentsObserve(it).awaitFirstOrNull() }
 }
 
 /**
@@ -254,6 +292,14 @@ internal fun YtWatchLayout(wide: Boolean, keys: Modifier, stage: @Composable (Mo
     val named = side.groups.filter { it.first.isNotBlank() }.distinctBy { it.first }
     var only by remember(side.groups) { mutableStateOf<String?>(null) }
     val shown = named.firstOrNull { it.first == only }?.second ?: side.next
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // The next comments load by themselves when the end comes near (a remote had to find a button for them).
+    if (open) LaunchedEffect(listState, comments) {
+        androidx.compose.runtime.snapshotFlow { listState.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 6 } to comments.more }
+            // A moment later: right after a part arrives the list still says it's at its old end.
+            .collectLatest { (near, more) -> if (near && more != null && comments.list.isNotEmpty() && !comments.failed) { delay(80); scope.launch { comments.loadMore() } } }
+    }
+    val first = remember(comments) { androidx.compose.ui.focus.FocusRequester() }
     val commentRows: LazyListScope.() -> Unit = {
         if (comments.list.isEmpty()) item(key = "nc") {
             Text(when {
@@ -263,15 +309,19 @@ internal fun YtWatchLayout(wide: Boolean, keys: Modifier, stage: @Composable (Mo
             }, color = Palette.muted, modifier = Modifier.padding(16.dp))
         }
         comments.list.forEachIndexed { i, c ->
-            item(key = "c$i") { CommentRow(c, repliesOpen = c.nestedCommentsKey?.let { it in comments.replies } == true) { scope.launch { comments.toggleReplies(c) } } }
+            item(key = "c$i") { CommentRow(c, repliesOpen = c.nestedCommentsKey?.let { it in comments.replies } == true, focus = first.takeIf { i == 0 }) { scope.launch { comments.toggleReplies(c) } } }
             c.nestedCommentsKey?.let { comments.replies[it] }?.let { list ->
                 if (list.isEmpty()) item(key = "r$i") { Box(Modifier.padding(start = 52.dp, bottom = 8.dp)) { Spinner(Modifier.size(22.dp)) } }
                 list.forEachIndexed { n, r -> item(key = "r$i-$n") { CommentRow(r, reply = true) } }
+                if (c.nestedCommentsKey in comments.moreReplies) item(key = "m$i") {
+                    Chip("More replies", false, compact = true, modifier = Modifier.padding(start = 52.dp, bottom = 8.dp)) { scope.launch { comments.loadMoreReplies(c) } }
+                }
             }
         }
-        comments.more?.let { key -> item(key = "more") {
-            Chip("More comments", false, compact = true, modifier = Modifier.padding(8.dp)) { comments.more = null; scope.launch { comments.load(key) } }
-        } }
+        if (comments.more != null && comments.list.isNotEmpty()) item(key = "more") {
+            if (comments.failed) Chip("More comments", false, compact = true, modifier = Modifier.padding(8.dp)) { scope.launch { comments.loadMore() } }
+            else Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) { Spinner(Modifier.size(22.dp)) }
+        }
     }
     val nextList: LazyListScope.() -> Unit = {
         if (!side.loaded) item(key = "wait") {
@@ -284,7 +334,7 @@ internal fun YtWatchLayout(wide: Boolean, keys: Modifier, stage: @Composable (Mo
         }
         shown.forEach { v -> item(key = "n" + v.videoId) { if (wide) VideoCard(v, tall = false) { onPlay(v) } else NextRow(v) { onPlay(v) } } }
     }
-    val header: @Composable () -> Unit = { CommentsHeader(side, comments) { onOpen(false) } }
+    val header: @Composable () -> Unit = { CommentsHeader(side, comments, first) { onOpen(false) } }
     val filters: @Composable () -> Unit = { NextFilters(named.map { it.first }, only) { only = it } }
 
     if (wide) Row(Modifier.fillMaxSize().then(keys).statusBarsPadding().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -299,10 +349,11 @@ internal fun YtWatchLayout(wide: Boolean, keys: Modifier, stage: @Composable (Mo
         Glass(Modifier.width(if (isTv) 380.dp else third.coerceIn(340.dp, 520.dp)).fillMaxHeight()) {
             if (open) header() else filters()
             androidx.compose.runtime.key(open, only) {
-                LazyColumn(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(if (open) 4.dp else 14.dp), content = if (open) commentRows else nextList)
+                if (open) LazyColumn(Modifier.padding(top = 10.dp).fillMaxSize().readThrough(listState), state = listState, verticalArrangement = Arrangement.spacedBy(4.dp), content = commentRows)
+                else LazyColumn(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = nextList)
             }
         }
-    } else LazyColumn(Modifier.fillMaxSize().then(keys).statusBarsPadding(), contentPadding = PaddingValues(12.dp, 8.dp, 12.dp, 100.dp + LocalBottomInset.current),
+    } else LazyColumn(Modifier.fillMaxSize().then(keys).statusBarsPadding().then(if (open) Modifier.readThrough(listState) else Modifier), state = listState, contentPadding = PaddingValues(12.dp, 8.dp, 12.dp, 100.dp + LocalBottomInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item(key = "stage") { stage(Modifier.fillMaxWidth()) }
         item(key = "details") { details() }
@@ -347,10 +398,19 @@ private fun NextShelf(shown: List<Yt.Item>, only: String?, cardWidth: androidx.c
 
 /** "Comments 26K", Top or Newest, and ✕ (Up next goes back to its place). */
 @Composable
-private fun CommentsHeader(side: YtSide, comments: YtComments, onClose: () -> Unit) {
-    // A remote opened them: the selection goes into the comments, not back to the top of the page.
+private fun CommentsHeader(side: YtSide, comments: YtComments, first: androidx.compose.ui.focus.FocusRequester, onClose: () -> Unit) {
+    // A remote opened them: the selection goes to the first comment, or waits on ✕ until they're there.
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-    if (isTv) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    var waiting by remember { mutableStateOf(false) }
+    var asked by remember { mutableStateOf(false) }
+    if (isTv) LaunchedEffect(comments.list.isNotEmpty()) {
+        if (comments.list.isEmpty()) { if (!asked) { asked = true; focus.took() }; return@LaunchedEffect }
+        // Another order was chosen, or the remote moved on meanwhile: it stays where it is.
+        if (asked && !waiting) return@LaunchedEffect
+        asked = true
+        repeat(15) { if (first.took()) return@LaunchedEffect; delay(60) }
+        focus.took()
+    }
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Comments", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         side.commentCount?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Palette.muted, maxLines = 1) }
@@ -359,7 +419,7 @@ private fun CommentsHeader(side: YtSide, comments: YtComments, onClose: () -> Un
             Chip("Top", !comments.newest, compact = true) { comments.sort(false) }
             Chip("Newest", comments.newest, compact = true) { comments.sort(true) }
         }
-        Box(Modifier.focusRequester(focus)) { IconAction(androidx.compose.material.icons.Icons.Filled.Close, "Close comments") { onClose() } }
+        Box(Modifier.focusRequester(focus).onFocusChanged { waiting = it.hasFocus }) { IconAction(androidx.compose.material.icons.Icons.Filled.Close, "Close comments") { onClose() } }
     }
 }
 
@@ -469,17 +529,20 @@ private fun Details(item: Yt.Item, meta: MediaItemMetadata?, scope: kotlinx.coro
             style = MaterialTheme.typography.bodySmall, color = Palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(Modifier.padding(top = 10.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val author = meta?.author ?: item.subtitle.substringBefore('•').trim()
-            Box(Modifier.size(38.dp).clip(CircleShape).background(Palette.surfaceHigh), contentAlignment = Alignment.Center) {
-                if (meta?.authorImageUrl != null) NetImage(meta.authorImageUrl, Modifier.fillMaxSize())
-                else Text(author.take(2).uppercase(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            }
-            Column(Modifier.weight(1f, fill = false)) {
-                Text(author, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.card(RoundedCornerShape(6.dp)) {
-                        meta?.channelId?.let { ch -> Nav.back(); YtOpenChannel(item.copy(videoId = null, playlistId = null, channelId = ch, title = author,
-                            type = com.liskovsoft.mediaserviceinterfaces.data.MediaItem.TYPE_CHANNEL)) }
-                    })
-                meta?.subscriberCount?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Palette.muted, maxLines = 1) }
+            // The picture and the name together open the channel's page.
+            Row(Modifier.weight(1f, fill = false).card(RoundedCornerShape(50), focusScale = 1f) {
+                val ch = meta?.channelId ?: item.channelId ?: run { App.toast("Still loading the channel; try again in a moment"); YtSession.retryMeta(); return@card }
+                Nav.back()
+                YtOpenChannel(item.copy(videoId = null, playlistId = null, channelId = ch, title = author, type = com.liskovsoft.mediaserviceinterfaces.data.MediaItem.TYPE_CHANNEL))
+            }.padding(end = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(38.dp).clip(CircleShape).background(Palette.surfaceHigh), contentAlignment = Alignment.Center) {
+                    if (meta?.authorImageUrl != null) NetImage(meta.authorImageUrl, Modifier.fillMaxSize())
+                    else Text(author.take(2).uppercase(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f, fill = false)) {
+                    Text(author, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    meta?.subscriberCount?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Palette.muted, maxLines = 1) }
+                }
             }
             Text(if (subscribed) "Subscribed" else "Subscribe", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
                 color = if (subscribed) Palette.text else Color.Black, modifier = Modifier.card(RoundedCornerShape(50)) {
@@ -573,14 +636,24 @@ internal fun repliesLabel(label: String?): String? {
     return if (n == "1") "1 reply" else "$n replies"
 }
 
-/** One comment: a long one opens with a tap (or OK), "4 replies" (a button of its own, so a remote reaches it) shows them under it. */
+/**
+ * One comment. A tap (or OK) opens it: all of a long text, and its replies under it; once more closes them. "4 replies"
+ * is a button of its own too.
+ */
 @Composable
-private fun CommentRow(c: CommentItem, reply: Boolean = false, repliesOpen: Boolean = false, onReplies: () -> Unit = {}) {
+private fun CommentRow(c: CommentItem, reply: Boolean = false, repliesOpen: Boolean = false, focus: androidx.compose.ui.focus.FocusRequester? = null, onReplies: () -> Unit = {}) {
     var whole by remember(c) { mutableStateOf(false) }
     var cut by remember(c) { mutableStateOf(false) }
+    // YouTube doesn't always say how many there are.
+    val replies = if (reply || c.nestedCommentsKey == null) null else repliesLabel(c.replyCount) ?: "Replies"
     val picture = if (reply) 24.dp else 34.dp
+    fun press() {
+        if (cut && !whole) { whole = true; if (replies != null && !repliesOpen) onReplies() }
+        else if (replies != null) { if (repliesOpen) whole = false; onReplies() }
+        else whole = !whole
+    }
     Column(Modifier.fillMaxWidth().padding(start = if (reply) 42.dp else 0.dp)) {
-        Row(Modifier.fillMaxWidth().card(RoundedCornerShape(12.dp), focusScale = 1f) { whole = !whole }.padding(horizontal = 6.dp, vertical = 8.dp),
+        Row(Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).card(RoundedCornerShape(12.dp), focusScale = 1f) { press() }.padding(horizontal = 6.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             CommentAvatar(c, picture)
             Column(Modifier.weight(1f)) {
@@ -593,11 +666,8 @@ private fun CommentRow(c: CommentItem, reply: Boolean = false, repliesOpen: Bool
                 c.likeCount?.takeIf { it.isNotBlank() }?.let { Text("👍 $it", style = MaterialTheme.typography.labelMedium, color = Palette.muted, modifier = Modifier.padding(top = 4.dp)) }
             }
         }
-        val replies = if (reply) null else repliesLabel(c.replyCount)?.takeIf { c.nestedCommentsKey != null }
-        replies?.let {
-            Text(if (repliesOpen) "Hide replies" else "$it ›", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Palette.accent,
-                modifier = Modifier.padding(start = picture + 10.dp).card(RoundedCornerShape(8.dp), focusScale = 1.03f) { onReplies() }.padding(horizontal = 6.dp, vertical = 5.dp))
-        }
+        if (replies != null) Text(if (repliesOpen) "Hide replies" else "$replies ›", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Palette.accentText,
+            modifier = Modifier.padding(start = picture + 10.dp).card(RoundedCornerShape(8.dp), focusScale = 1.03f) { onReplies() }.padding(horizontal = 6.dp, vertical = 5.dp))
     }
 }
 

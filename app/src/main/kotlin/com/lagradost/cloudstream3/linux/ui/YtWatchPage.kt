@@ -35,11 +35,13 @@ internal class YtComments(private val changed: () -> Unit) {
         private set
     /** Replies by the comment's own key: empty while they load; not there when closed. */
     val replies = HashMap<String, List<CommentItem>>()
+    /** The next part of a long thread of replies, by the comment's own key. */
+    val moreReplies = HashMap<String, String>()
     /** Goes up with a change of order or video: an answer for the old one is dropped. */
     private var turn = 0
     private val seen = HashSet<String>()
 
-    fun clear() { turn++; list.clear(); seen.clear(); replies.clear(); more = null; loading = false; newest = false }
+    fun clear() { turn++; list.clear(); seen.clear(); replies.clear(); moreReplies.clear(); more = null; loading = false; newest = false }
 
     fun sort(newestFirst: Boolean) { if (newestFirst == newest) return; clear(); newest = newestFirst; changed() }
 
@@ -57,14 +59,34 @@ internal class YtComments(private val changed: () -> Unit) {
 
     suspend fun toggleReplies(c: CommentItem) {
         val key = c.nestedCommentsKey ?: return
-        if (replies.remove(key) != null) { changed(); return }
+        if (replies.remove(key) != null) { moreReplies.remove(key); changed(); return }
         replies[key] = emptyList(); changed()
         val mine = turn
-        val found = read(key)?.first.orEmpty().filter { !it.message.isNullOrBlank() && it.id != c.id }
+        val g = read(key)
+        val found = texts(g, c)
         if (mine != turn || key !in replies) return
-        if (found.isEmpty()) { replies.remove(key); Toasts.show("YouTube didn't send the replies") } else replies[key] = found
+        if (found.isEmpty()) { replies.remove(key); Toasts.show("YouTube didn't send the replies") }
+        else { replies[key] = found; g?.second?.let { moreReplies[key] = it } }
         changed()
     }
+
+    /** The rest of a long thread, a part at a time. */
+    suspend fun loadMoreReplies(c: CommentItem) {
+        val key = c.nestedCommentsKey ?: return
+        val next = moreReplies.remove(key) ?: return
+        val mine = turn
+        val g = read(next)
+        val have = replies[key]
+        if (mine != turn || have == null) return
+        if (g == null) { moreReplies[key] = next; Toasts.show("YouTube didn't send the replies"); changed(); return }
+        val known = have.mapNotNull { it.id }.toHashSet()
+        replies[key] = have + texts(g, c).filter { it.id == null || it.id !in known }
+        g.second?.takeIf { it != next }?.let { moreReplies[key] = it }
+        changed()
+    }
+
+    private fun texts(g: Pair<List<CommentItem>, String?>?, of: CommentItem) =
+        g?.first.orEmpty().filter { (!it.message.isNullOrBlank() || it.imageUrl != null) && it.id != of.id }
 
     companion object {
         /** Where comments come from (tests: a pretend YouTube). */
@@ -382,6 +404,7 @@ class YtWatchPage(first: Yt.Item) : HBox(16.0), Disposable, Refreshable, OwnBack
             val replies = key?.let { comments.replies[it] }
             row(c to (replies != null)) { YtCommentRow(c, reply = false, repliesOpen = replies != null) { ui.launch { comments.toggleReplies(c) } } }
             if (replies != null) { if (replies.isEmpty()) rows += spinner() else replies.forEach { r -> row(r) { YtCommentRow(r, reply = true, repliesOpen = false) {} } } }
+            if (key in comments.moreReplies) row(c to "more") { HBox(label("More replies", "chip", "yt-chip").onClick { ui.launch { comments.loadMoreReplies(c) } }).apply { padding = Insets(0.0, 0.0, 8.0, 52.0) } }
         }
         comments.more?.let { key -> rows += HBox(label("More comments", "chip", "yt-chip").onClick { read(key) }).apply { pad(8.0) } }
         if (comments.loading && comments.list.isNotEmpty()) rows += spinner()
@@ -426,7 +449,8 @@ private class YtCommentRow(c: CommentItem, reply: Boolean, repliesOpen: Boolean,
         }
         c.likeCount?.takeIf { it.isNotBlank() }?.let { words.children += label(it, "muted", "small").apply { graphic = icon(Icons.THUMB_UP, 12.0); graphicTextGap = 5.0 } }
         children += row
-        if (!reply) repliesLabel(c.replyCount)?.takeIf { c.nestedCommentsKey != null }?.let {
+        // YouTube doesn't always say how many there are.
+        if (!reply && c.nestedCommentsKey != null) (repliesLabel(c.replyCount) ?: "Replies").let {
             children += HBox(label(if (repliesOpen) "Hide replies" else "$it ›", "yt-replies").onClick { onReplies() }).apply { padding = Insets(0.0, 0.0, 6.0, picture + 10.0) }
         }
     }

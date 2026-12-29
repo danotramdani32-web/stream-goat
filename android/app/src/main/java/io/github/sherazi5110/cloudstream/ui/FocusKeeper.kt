@@ -1,6 +1,7 @@
 package io.github.sherazi5110.cloudstream.ui
 
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -12,7 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.composed
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
@@ -27,6 +30,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
+import kotlinx.coroutines.launch
 
 /**
  * Keeps the remote's selection where you are.
@@ -58,6 +62,10 @@ object FocusKeeper {
             ?.takeIf { it.width > 0f && it.height > 0f }
         override fun toString() = "Item($area)"
     }
+
+    /** All of the selected card, also the part that's scrolled out of view. */
+    internal fun selectedFrame(): Rect? = current?.takeIf { it.alive && it.focused }?.coords?.takeIf { it.isAttached }?.let { c ->
+        runCatching { val at = c.positionInRoot(); Rect(at.x, at.y, at.x + c.size.width, at.y + c.size.height) }.getOrNull() }
 
     private val items = LinkedHashSet<Item>()
     private val overlays = ArrayList<Area>()
@@ -492,6 +500,29 @@ fun backToHeaderPair(header: FocusRequester): Pair<Modifier, Modifier> {
         if (!header.took()) Nav.back()
     }
     return Modifier.onFocusChanged { if (it.hasFocus) inContent = true } to Modifier.onFocusChanged { if (it.hasFocus) inContent = false }
+}
+
+/** Where the lists are on the screen: no state, it changes with every scroll. */
+private class Frame { var rect: Rect? = null }
+
+/**
+ * ▲/▼ with something selected that's taller than what the list shows (a long comment, opened): scrolls through it
+ * first, and moves on at its end. Without this the remote jumped to the next one and the rest was never seen.
+ */
+fun Modifier.readThrough(state: androidx.compose.foundation.lazy.LazyListState): Modifier = composed {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val frame = androidx.compose.runtime.remember { Frame() }
+    this.onGloballyPositioned { frame.rect = it.boundsInRoot() }.onPreviewKeyEvent { e ->
+        val down = e.key == androidx.compose.ui.input.key.Key.DirectionDown
+        if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown || !down && e.key != androidx.compose.ui.input.key.Key.DirectionUp) return@onPreviewKeyEvent false
+        val list = frame.rect ?: return@onPreviewKeyEvent false
+        val card = FocusKeeper.selectedFrame()?.takeIf { it.overlaps(list) } ?: return@onPreviewKeyEvent false
+        val hidden = if (down) card.bottom - list.bottom else list.top - card.top
+        if (hidden < 4f || !(if (down) state.canScrollForward else state.canScrollBackward)) return@onPreviewKeyEvent false
+        val step = minOf(hidden, list.height * 0.6f)
+        scope.launch { state.animateScrollBy(if (down) step else -step) }
+        true
+    }
 }
 
 /** Selects it and says whether that worked. Not drawn yet: it returns false these days (older versions threw), so ask here. */

@@ -478,7 +478,7 @@ private fun FocusInfo(item: SearchResponse, modifier: Modifier) {
     val details = rememberDetails(item.apiName, item.url)
     val info = rememberMetadata(details)
     Column(modifier.padding(start = 48.dp, top = 28.dp, end = 24.dp), verticalArrangement = Arrangement.Bottom) {
-        Text(item.apiName.uppercase(), style = MaterialTheme.typography.labelMedium, color = Palette.accent)
+        Text(item.apiName.uppercase(), style = MaterialTheme.typography.labelMedium, color = Palette.accentText)
         Text(item.name, style = MaterialTheme.typography.displayMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 6.dp))
         MetaLine(item, details)
         (details?.plot?.takeIf { it.isNotBlank() } ?: info?.overview)?.let {

@@ -92,7 +92,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private fun updateTopBar() {
         if (scene == null) return
         val offset = scroll.vvalue * ((scroll.content as Region).height - scroll.viewportBounds.height).coerceAtLeast(0.0)
-        Nav.window.setTopBarSolid(hero == null || offset > heroHolder.height - TopBar.HEIGHT - 40)
+        // Without a banner only once something is under it: at the top it was a flat strip with an edge.
+        Nav.window.setTopBarSolid(offset > if (hero == null) 2.0 else heroHolder.height - TopBar.HEIGHT - 40)
     }
 
     override fun onShow() {
