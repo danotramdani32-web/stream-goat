@@ -341,7 +341,7 @@ private fun LiveContent(all: List<LiveTv.Channel>, now: Long, guideVersion: Int,
         checkTotal = todo.size
         checkJob = scope.launch {
             checking = 0 to 0
-            runCatching { LiveTv.check(todo) { done, working -> checking = done to working } }
+            runCatching { LiveTv.check(todo) { done, working -> scope.launch { checking = done to working } } }
             checking = null
             healthVersion++
         }
@@ -384,7 +384,7 @@ private fun LiveContent(all: List<LiveTv.Channel>, now: Long, guideVersion: Int,
         checkTotal = list.size
         checkJob = scope.launch {
             checking = 0 to 0
-            val ok = runCatching { LiveTv.check(list) { done, working -> checking = done to working } }.getOrNull()
+            val ok = runCatching { LiveTv.check(list) { done, working -> scope.launch { checking = done to working } } }.getOrNull()
             checking = null
             healthVersion++
             if (ok != null) App.toast("$ok of ${list.size} channels work" + if (ok < list.size) ". \"Hide not working\" leaves the others out." else "")
