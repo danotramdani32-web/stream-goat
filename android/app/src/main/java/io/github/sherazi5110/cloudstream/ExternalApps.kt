@@ -11,7 +11,14 @@ import android.net.Uri
  */
 object ExternalApps {
     fun play(context: Context, url: String, headers: Map<String, String>, title: String?): Boolean =
-        open(context, url, headers, title, "video/*", "Play with")
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            App.toast("This source only plays inside Stream Goat. Pick another one in Sources."); false
+        } else open(context, url, headers, title, "video/*", "Play with")
+
+    /** Shown before a stream is handed to another player. */
+    const val WARNING = "Streams may or may not work in another player. Many need things only Stream Goat sends (a login, " +
+        "headers, its own network), subtitles and your place in the video don't go along, and what you watch there isn't " +
+        "added to Continue Watching. If it doesn't play, come back and play it here."
 
     fun download(context: Context, url: String, headers: Map<String, String>, title: String?): Boolean =
         open(context, url, headers, title, null, "Download with")

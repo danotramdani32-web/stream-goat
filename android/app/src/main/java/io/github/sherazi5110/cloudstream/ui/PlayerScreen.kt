@@ -369,6 +369,14 @@ fun PlayerScreen(screen: Screen.Player) {
             )
         }
 
+        // Another player app (#161): a warning first, then Android asks which app; this player closes.
+        val outside = androidx.compose.ui.platform.LocalContext.current
+        var askExternal by remember(c) { mutableStateOf(false) }
+        if (askExternal) SimpleDialog("Play in another app?", { askExternal = false }, confirm = "Continue", onConfirm = {
+            askExternal = false
+            if (c.playElsewhere(outside)) Nav.back()
+        }) { Text(io.github.sherazi5110.cloudstream.ExternalApps.WARNING, style = MaterialTheme.typography.bodyMedium) }
+
         // Settings → Player → Ask every time: which player plays this video.
         if (c.askingEngine && c.current != null) {
             var remember by remember { mutableStateOf(false) }
@@ -383,14 +391,10 @@ fun PlayerScreen(screen: Screen.Player) {
                         Text(k.detail, style = MaterialTheme.typography.bodySmall, color = Palette.muted)
                     }
                 }
-                // Another player app on this device (#161): the video goes there and this player closes.
-                run {
-                    val ctx = androidx.compose.ui.platform.LocalContext.current
-                    Column(Modifier.fillMaxWidth().padding(top = 8.dp).card(RoundedCornerShape(12.dp)) { if (c.playElsewhere(ctx)) Nav.back() }
-                        .background(Palette.surface, RoundedCornerShape(12.dp)).padding(14.dp)) {
-                        Text("Another app", style = MaterialTheme.typography.titleMedium)
-                        Text("MX Player, VLC, Just Player… Android asks which.", style = MaterialTheme.typography.bodySmall, color = Palette.muted)
-                    }
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp).card(RoundedCornerShape(12.dp)) { askExternal = true }
+                    .background(Palette.surface, RoundedCornerShape(12.dp)).padding(14.dp)) {
+                    Text("Another app", style = MaterialTheme.typography.titleMedium)
+                    Text("MX Player, VLC, Just Player… Streams may or may not work there.", style = MaterialTheme.typography.bodySmall, color = Palette.muted)
                 }
                 Row(Modifier.padding(top = 10.dp).card(RoundedCornerShape(8.dp)) { remember = !remember }.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Checkbox(remember, null)
@@ -445,6 +449,8 @@ fun PlayerScreen(screen: Screen.Player) {
                 Column(Modifier.align(Alignment.Center).widthIn(max = 560.dp).background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(10.dp)).padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(it, style = MaterialTheme.typography.titleMedium)
+                    // TVs: Sources has it, within the remote's reach.
+                    if (!isTv && c.current != null) PillButton("Try another app", null, Modifier.padding(top = 12.dp), primary = false, compact = true) { askExternal = true }
                     // Not the link's fault: one tap writes it up for the developer (GitHub issue, filled in).
                     c.appIssue?.let { details ->
                         PillButton("Report to the developer", Icons.Filled.BugReport, modifier = Modifier.padding(top = 12.dp)) {
@@ -508,7 +514,7 @@ fun PlayerScreen(screen: Screen.Player) {
 
         sheet?.let { s ->
             // Closed without picking (nothing playing or starting): back to the title page, not the loading screen.
-            if (s == Sheet.SOURCES) SourcesPanel(c) { if (!c.started && c.current == null) Nav.back() else sheet = null }
+            if (s == Sheet.SOURCES) SourcesPanel(c, onClose = { if (!c.started && c.current == null) Nav.back() else sheet = null }, onExternal = { askExternal = true })
             else if (s == Sheet.SUB_STYLE) SubtitleStylePanel(c) { sheet = null }
             else if (s == Sheet.SUB_SYNC || s == Sheet.AUDIO_SYNC) SyncPanel(c, audio = s == Sheet.AUDIO_SYNC) { sheet = null }
             else SheetPanel(s, c, Modifier.align(Alignment.CenterEnd), onOpen = { sheet = it }) { sheet = null }

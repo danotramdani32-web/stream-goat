@@ -148,6 +148,10 @@ fun SearchScreen() {
         // Searched meanwhile (Enter on the keyboard): they came back after the search and covered its results (#161).
         if (typed.trim() != Nav.searchSubmitted.trim()) suggestions = found
     }
+    // Scrolling the results is choosing among them: the suggestions over them go away (#161).
+    LaunchedEffect(run) {
+        androidx.compose.runtime.snapshotFlow { run.list.isScrollInProgress || run.grid.isScrollInProgress }.collect { if (it) suggestions = emptyList() }
+    }
     // TV: the first result takes the selection when it arrives after a search, unless you moved away meanwhile
     // (the selection used to fall back onto the box or the microphone, and ▼ had to find the results).
     var toFirstResult by remember { mutableStateOf(false) }

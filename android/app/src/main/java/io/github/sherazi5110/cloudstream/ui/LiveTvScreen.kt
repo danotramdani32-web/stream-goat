@@ -478,6 +478,7 @@ private fun LiveContent(all: List<LiveTv.Channel>, now: Long, guideVersion: Int,
     if (io.github.sherazi5110.cloudstream.Settings.liveLayout != "cards") {
         val numbers = remember(all) { all.withIndex().associate { (i, c) -> c.key to (c.number.takeIf { it > 0 } ?: (i + 1)) } }
         val filters = remember(groups, favourites) { listOf("All") + (if (favourites.isNotEmpty()) listOf("★ Favourites") else emptyList()) + groups }
+            .let { all -> remember(all) { all.distinct() } } // a playlist with its own group called "All" closed the app
         // The counts beside the filters are of the country showing, so they match the list.
         val merged = remember(all, country) { LiveTv.mergeSame(all.filter { country == null || it.country.equals(country, true) }) }
         val counts = remember(merged, favourites) {

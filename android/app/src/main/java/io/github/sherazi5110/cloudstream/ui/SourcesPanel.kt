@@ -103,9 +103,9 @@ object SourceFilters {
  * "1080", a server's name) and chips for the languages and qualities found in the names.
  */
 @Composable
-fun SourcesPanel(c: PlayerController, onClose: () -> Unit) =
+fun SourcesPanel(c: PlayerController, onClose: () -> Unit, onExternal: (() -> Unit)? = null) =
     SourcesPanel(c.ranked().filter { l -> c.onlyFrom == null || c.extensionOf(l) == c.onlyFrom }, c.current?.url, c.searching,
-        onPick = { c.play(it) }, onClose = onClose) { OtherExtensions(c) }
+        onPick = { c.play(it) }, onClose = onClose, onExternal = onExternal.takeIf { c.current != null }) { OtherExtensions(c) }
 
 /** Top of the source list: look for this title in every other extension, or one of them (fewer, so quicker). */
 @Composable
@@ -150,6 +150,8 @@ private fun debridTag(l: ExtractorLink): String? {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SourcesPanel(all: List<ExtractorLink>, currentUrl: String?, searching: Boolean, onPick: (ExtractorLink) -> Unit, onClose: () -> Unit,
+                 /** "Another app": hands the source playing now to another player. */
+                 onExternal: (() -> Unit)? = null,
                  header: @Composable () -> Unit = {}) {
     var query by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf(emptySet<String>()) }
@@ -166,7 +168,7 @@ fun SourcesPanel(all: List<ExtractorLink>, currentUrl: String?, searching: Boole
     LaunchedEffect(rows.size) {
         io.github.sherazi5110.cloudstream.Ping.start(rows.map { r ->
             r.link.url to (r.link.headers + listOfNotNull(r.link.referer.takeIf { it.isNotBlank() }?.let { "Referer" to it }))
-        }, limit = 200)
+        }, limit = 200, stream = true)
     }
     // "Fastest first": by ping, as the stream apps do; off, the usual ranking (quality, your languages…).
     var fastest by remember { mutableStateOf(false) }
@@ -221,9 +223,10 @@ fun SourcesPanel(all: List<ExtractorLink>, currentUrl: String?, searching: Boole
                     Chip("↻ Ping again", false) {
                         io.github.sherazi5110.cloudstream.Ping.start(rows.map { r ->
                             r.link.url to (r.link.headers + listOfNotNull(r.link.referer.takeIf { it.isNotBlank() }?.let { "Referer" to it }))
-                        }, force = true, limit = 200)
+                        }, force = true, limit = 200, stream = true)
                     }
                 }
+                if (onExternal != null) item(key = "\u0000external") { Chip("↗ Play in another app", false) { onClose(); onExternal() } }
                 // Keyed by name: chips arriving with new sources don't change the one you're on.
                 items(chips, key = { it }) { tag ->
                     val on = tag in picked

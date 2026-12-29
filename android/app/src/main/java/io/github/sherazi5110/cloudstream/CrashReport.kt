@@ -41,6 +41,12 @@ object CrashReport {
                 Log.e(TAG, "A network request failed in ${thread.name}; the app keeps running", error)
                 return@setDefaultUncaughtExceptionHandler
             }
+            // Android's own clean-up watchdog: on a TV short of memory (or just woken) tidying one object took over 10 s.
+            // Nothing in the app failed, and what's playing carries on.
+            if (thread.name == "FinalizerWatchdogDaemon" && error is java.util.concurrent.TimeoutException) {
+                Log.e(TAG, "Android's clean-up was slow; the app keeps running", error)
+                return@setDefaultUncaughtExceptionHandler
+            }
             if (extension != null) {
                 Log.e(TAG, "$extension failed in a background thread (${thread.name}); the app keeps running", error)
                 runCatching { App.toast("$extension had an error and stopped: ${error.message ?: error.javaClass.simpleName}") }

@@ -187,6 +187,31 @@ class PlayerController(
         }
     }
 
+    /** You paused it (a pause while it loads isn't being stuck). */
+    private var heldPaused = false
+
+    init {
+        // Stopped to load mid-video and nothing came for 45 s (a connection the server dropped without saying so): the
+        // player waited for ever. The same source is opened again from here, and if that's stuck too, the next one.
+        scope.launch {
+            var last = -1L; var still = 0; var reopened = false
+            while (true) {
+                delay(3_000)
+                val torrent = current?.let { io.github.sherazi5110.cloudstream.Torrents.isTorrent(it) } == true
+                if (time != last && time > 0 && !buffering) reopened = false
+                val stuck = started && buffering && !heldPaused && !ended && error == null && !torrent && time == last
+                last = time
+                if (!stuck) { still = 0; continue }
+                if (++still < 15 || !io.github.sherazi5110.cloudstream.App.online()) continue
+                still = 0
+                val link = current ?: continue
+                android.util.Log.w("player", "${link.name}: no data for 45 s, ${if (reopened) "trying another" else "opening it again"}")
+                if (!reopened) { reopened = true; App.toast("Stuck loading: connecting again…"); play(link, lastVariantUrl) }
+                else if (!refreshSources()) failover()
+            }
+        }
+    }
+
     private fun listen() {
         engine.listener = object : PlaybackEngine.Listener {
             override fun onPlaying() {
@@ -580,6 +605,7 @@ class PlayerController(
     /** Starts [link] ([variantUrl]: one of its qualities instead), keeping the position when switching mid-playback. */
     fun play(link: ExtractorLink, variantUrl: String? = null) {
         val startPaused = reopenPaused.also { reopenPaused = false }
+        heldPaused = startPaused
         if (variantUrl == null && openTorrent != null && openTorrent != link.url) closeTorrent()
         if (variantUrl == null) debridStatus = null
         // A torrent with a debrid service: the service gives a normal HTTPS link for the video, played like any source.
@@ -1012,8 +1038,8 @@ class PlayerController(
     // Everything that changes playback goes through the VLC thread, in order; what the screen shows comes from
     // libVLC's events (time, playing), so the screen never waits for libVLC.
     fun togglePause() = if (playing) pause() else resume()
-    fun pause() = engine.pause()
-    fun resume() = engine.play()
+    fun pause() { heldPaused = true; engine.pause() }
+    fun resume() { heldPaused = false; engine.play() }
 
     fun seekBy(ms: Long) = seekTo((time + ms).coerceIn(0, length.takeIf { it > 0 } ?: Long.MAX_VALUE))
 

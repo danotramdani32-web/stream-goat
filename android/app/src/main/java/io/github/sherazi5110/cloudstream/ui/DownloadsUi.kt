@@ -413,7 +413,7 @@ fun DownloadChooserDialog() {
             val shown = sorted.filter { l -> picked.all { it in tagsOf[l.url].orEmpty() } && SourceFilters.matches("${l.name} ${l.source}", query) }
             // How fast each source answers, beside it (as in the player's Sources).
             androidx.compose.runtime.LaunchedEffect(sorted.size) {
-                io.github.sherazi5110.cloudstream.Ping.start(sorted.map { l -> l.url to (l.headers + listOfNotNull(l.referer.takeIf { it.isNotBlank() }?.let { "Referer" to it })) }, limit = 200)
+                io.github.sherazi5110.cloudstream.Ping.start(sorted.map { l -> l.url to (l.headers + listOfNotNull(l.referer.takeIf { it.isNotBlank() }?.let { "Referer" to it })) }, limit = 200, stream = true)
             }
             // The title, the search box and the chips scroll with the list: on a phone held sideways they left room
             // for only a row or two.

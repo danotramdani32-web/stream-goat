@@ -52,7 +52,7 @@ class GlassThemeTest {
             CloudStreamTheme {
                 Box(Modifier.fillMaxSize()) {
                     GlassBackdrop(Modifier.fillMaxSize())
-                    io.github.sherazi5110.cloudstream.ui.SourcesPanel(links, links[0].url, searching = true, onPick = {}, onClose = {})
+                    io.github.sherazi5110.cloudstream.ui.SourcesPanel(links, links[0].url, searching = true, onPick = {}, onClose = {}, onExternal = {})
                 }
             }
         }

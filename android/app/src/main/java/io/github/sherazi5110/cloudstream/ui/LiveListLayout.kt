@@ -151,7 +151,8 @@ internal fun LiveChannelList(
 @Composable
 private fun GlassPane(modifier: Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(20.dp)
-    Column(modifier.background(Palette.pane(0.72f), shape).border(1.dp, Color.White.copy(alpha = 0.11f), shape).padding(12.dp), content = content)
+    Column(modifier.background(Palette.pane(0.72f), shape).then(if (Palette.isGlass) Modifier.frost(shape) else Modifier.border(1.dp, Color.White.copy(alpha = 0.11f), shape))
+        .padding(12.dp), content = content)
 }
 
 @Composable
