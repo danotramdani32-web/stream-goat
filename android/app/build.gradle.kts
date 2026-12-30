@@ -90,13 +90,14 @@ android {
         jniLibs.pickFirsts += setOf("**/libass.so")
     }
 
-    // ARM 32-bit (armeabi-v7a) only for this branch.
+    // One APK per CPU type (smaller downloads), plus a universal one that runs everywhere.
+    // Most phones are arm64-v8a; many Android TV boxes and Fire TV sticks are armeabi-v7a.
     splits {
         abi {
             isEnable = true
             reset()
-            include("armeabi-v7a")
-            isUniversalApk = false
+            include("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+            isUniversalApk = true
         }
     }
 }
@@ -174,10 +175,13 @@ dependencies {
     // both carry a libass.so and only one goes in the app (see packaging): this one, whose JNI reads libass's structures.
     implementation("io.github.peerless2012:ass-media:0.6.0-rc01")
     implementation("io.github.anilbeesetti:nextlib-media3ext:$media3-0.19.0")
-    // Torrent streaming (opt-in, Settings → Player): libtorrent through libtorrent4j, ARM 32-bit native code only.
+    // Torrent streaming (opt-in, Settings → Player): libtorrent through libtorrent4j, native code for each ABI.
     val libtorrent = "2.1.0-39"
     implementation("org.libtorrent4j:libtorrent4j:$libtorrent")
+    implementation("org.libtorrent4j:libtorrent4j-android-arm64:$libtorrent")
     implementation("org.libtorrent4j:libtorrent4j-android-arm:$libtorrent")
+    implementation("org.libtorrent4j:libtorrent4j-android-x86:$libtorrent")
+    implementation("org.libtorrent4j:libtorrent4j-android-x86_64:$libtorrent")
     // Unit tests run on this computer (Linux): its native library, for a seeder-to-player test on localhost.
     testImplementation("org.libtorrent4j:libtorrent4j-linux:$libtorrent")
     // NewPipe Extractor, which the official app ships: extensions such as YoutubeProvider (official repository) use it.
