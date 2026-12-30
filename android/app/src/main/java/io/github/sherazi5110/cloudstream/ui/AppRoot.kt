@@ -158,7 +158,6 @@ fun AppRoot() {
                 if (top == null && !musicPlayer) { MiniPlayer(Modifier.padding(top = 6.dp)); FloatingBar() }
             }
             ProfileOverlays()
-            UpdateDialog()
             DownloadChooserDialog()
             ConfirmDialog()
             CrashDialog()
@@ -248,4 +247,3 @@ object KeepAwake {
         }
     }
 }
-

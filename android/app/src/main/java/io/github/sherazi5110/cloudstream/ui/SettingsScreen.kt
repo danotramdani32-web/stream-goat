@@ -106,7 +106,7 @@ enum class Section(val title: String, val text: String, val icon: ImageVector) {
     PROVIDERS("Providers", "Languages, media types, extension updates, test all", Icons.Filled.Language),
     GENERAL("General", "Downloads, site addresses, GitHub proxy", Icons.Filled.Tune),
     REMOTE("Phone remote", "Control the app from your phone", Icons.Filled.PhoneAndroid),
-    BACKUP("Updates and backup", "App updates, back up and restore", Icons.Filled.Backup),
+    BACKUP("Backup and restore", "Back up and restore", Icons.Filled.Backup),
     PROFILES("Profiles", "Who's watching, kids, adult content", Icons.Filled.People),
     APPEARANCE("Appearance", "Theme, accent colour, layout", Icons.Filled.Palette),
     PLAYER("Player", "Sources, quality, subtitles, audio", Icons.Filled.PlayCircle),
@@ -140,7 +140,7 @@ internal val settingsIndex: List<Pair<String, Section>> = listOf(
     Section.ABOUT to "About|Version|Source code|Credits|Licence",
     Section.PROVIDERS to "Extension languages|Preferred media|Media types|Extension updates|Test all extensions|Providers",
     Section.GENERAL to "Downloads|Download folder|Connections per download|Network blocks|Site addresses|Clone site|GitHub proxy",
-    Section.BACKUP to "App updates|Check for updates|Backup file|Back up|Restore|Google Drive backup|Cloud backup|Sync",
+    Section.BACKUP to "Backup file|Back up|Restore|Google Drive backup|Cloud backup|Sync",
     Section.EXTENSIONS to "Extensions|Repositories|Stremio add-ons|Your websites",
 ).flatMap { (s, names) -> names.split('|').map { it to s } }
 
