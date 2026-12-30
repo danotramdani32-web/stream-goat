@@ -2,7 +2,7 @@ name: Build test
 
 on:
   push:
-    branches: [main, picture-keys, arm32-build]
+    branches: [main, picture-keys, arm32]
     tags: ["v*", "V*", "[0-9]*"]
   pull_request:
 
