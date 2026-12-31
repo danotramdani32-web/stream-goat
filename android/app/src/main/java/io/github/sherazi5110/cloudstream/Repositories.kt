@@ -61,9 +61,14 @@ data class PluginWrapper(val repository: Repository, val repositoryData: Reposit
 
 object RepositoryManager {
     const val REPOSITORIES_KEY = "REPOSITORIES_KEY"
+    const val PREINSTALLED_REPOS_KEY = "PREINSTALLED_REPOS_KEY"
     const val JSDELIVR_KEY = "jsdelivr_proxy_key"
     const val ONLINE_PLUGINS_FOLDER = "Extensions"
+    const val NONTON_INDO_REPO = "https://raw.githubusercontent.com/ExtremeBoyGG/nonton-indo/builds/repo.json"
     private val GH_REGEX = Regex("^https://raw.githubusercontent.com/([A-Za-z0-9-]+)/([A-Za-z0-9_.-]+)/(.*)$")
+
+    /** Installed for everyone on first offer; a repository removed by the user stays removed. */
+    @Volatile var preinstalledRepositories = listOf(NONTON_INDO_REPO)
 
     private val prefs get() = App.context.getSharedPrefs()
 
@@ -134,6 +139,54 @@ object RepositoryManager {
 
     private fun saveRepositories(list: List<RepositoryData>) =
         prefs.edit().putString(REPOSITORIES_KEY, mapper.writeValueAsString(list)).apply()
+
+    private fun offeredRepositories(): MutableSet<String> =
+        prefs.getString(PREINSTALLED_REPOS_KEY, null)
+            ?.let { runCatching { mapper.readValue<List<String>>(it) }.getOrNull() }
+            .orEmpty()
+            .toMutableSet()
+
+    /**
+     * Adds pre-installed repositories that have not been offered yet. Offline or failed fetches are left
+     * unrecorded so they can be retried later without blocking startup.
+     */
+    suspend fun preinstallRepositories(): List<String> {
+        val offered = offeredRepositories()
+        val added = mutableListOf<String>()
+        var offeredChanged = false
+
+        for (rawUrl in preinstalledRepositories) {
+            val url = parseRepoUrl(rawUrl) ?: rawUrl.trim()
+            if (url in offered) continue
+
+            val alreadyStored = synchronized(this) { getRepositories().any { it.url == url } }
+            if (alreadyStored) {
+                offered += url
+                offeredChanged = true
+                continue
+            }
+
+            val repo = parseRepository(url) ?: continue
+            val data = RepositoryData(repo.iconUrl, repo.name, url, repo.description)
+            val inserted = synchronized(this) {
+                val current = getRepositories()
+                if (current.any { it.url == url }) false
+                else {
+                    saveRepositories(current + data)
+                    true
+                }
+            }
+            if (inserted) added += data.name
+            offered += url
+            offeredChanged = true
+        }
+
+        if (offeredChanged) {
+            prefs.edit().putString(PREINSTALLED_REPOS_KEY, mapper.writeValueAsString(offered.toList())).apply()
+        }
+        if (added.isNotEmpty()) PluginManager.bumpVersion()
+        return added
+    }
 
     /**
      * Stores a repository as given, without fetching it (the official app's RepositoryManager.addRepository, which
