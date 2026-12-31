@@ -50,7 +50,50 @@ object StremioAddons {
     const val STREAMING_CATALOGS = "https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club/manifest.json"
 
     /** Installed for everyone, in this order (Home starts on the first). Each only once: a removed one stays removed. */
-    @Volatile var preinstalled = listOf(STREAMING_CATALOGS, CINEMETA)
+    /** Cinemeta, Stremio's own catalog of films and series (metadata only, no streams). */
+    const val CINEMETA = "https://v3-cinemeta.strem.io/manifest.json"
+
+    /** Streaming Catalogs: what's trending on Netflix, HBO Max, Disney+, Prime Video and Apple TV+ (catalogs only). */
+    const val STREAMING_CATALOGS = "https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club/manifest.json"
+
+    /** Installed for everyone, in this order (Home starts on the first). Each only once: a removed one stays removed. */
+    @Volatile var preinstalled = listOf(
+        STREAMING_CATALOGS,
+        CINEMETA,
+        "https://pengu.uk/%7B%22auth_token%22%3A%22HROcbCagoGf3uZtT6oI59J4oEOm0b795CUMP_kg_KhQ%22%7D/manifest.json",
+        "https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club/bmZ4LGRucCxhbXAsYXRwLGhibSxwbXAsdmlrLGhsdSxzc3QsaXFpLGNydTp0MC1mcmVlLXJwZGI6OjE3OTgyNzMwNzM4NTA6MDowOklE/manifest.json",
+        "https://torrentio.strem.fun/language=japanese|qualityfilter=1080p,dolbyvision,dolbyvisionwithhdr,hdrall,threed,4k,720p,480p,other|sizefilter=3GB/manifest.json",
+        "https://mediafusion.elfhosted.com/U-52e2d33a-eff9-4268-a9ee-7eca267c53b5/manifest.json",
+        "https://aiostreams.elfhosted.com/stremio/8fc8ebe9-33fa-4ced-ad07-a4a8120958ff/eyJpIjoia2ZwdFdNZ3VuQU9zNU5WbGJlTU9Fdz09IiwiZSI6Ik1IZFoyZ2RHeHVudmJzaGhocXpWQ25VazlaNDJKcThSQnlqK2dqeFA1d2c9IiwidCI6ImEifQ/manifest.json",
+        "https://fenixflix.fenixhub.online/qualities=4k,1080p,720p,sd%7Caudio=dublado,legendado%7Ccatalogs=populares_movie,populares_series,recentes_movie,recentes_series,sazonal_movie,episodios_novos%7Cfallback=1/manifest.json",
+        "https://hdhub.thevolecitor.qzz.io/eyJ0b3Jib3giOiJ1bnNldCIsInF1YWxpdGllcyI6IjIxNjBwLDEwODBwLDcyMHAiLCJzb3J0IjoiZGVzYyIsImNvbnRlbnQiOiJhc2lhbiIsImNhdGFsb2dzIjoiZmVhdHVyZWQscG9wdWxhciJ9/manifest.json",
+        "https://scplus.duckdns.org/c.703fbeeffaa0a757161a6230131cb4f882f8c957/manifest.json",
+        "https://subdl.strem.top/c3ViZGxfZGRFM0dKX1BnTldYR3JiN1RFVTlNNkJhZTBscWRsZzZlSy1vV1UxYUZVNC9JRC9oaUluY2x1ZGUv/manifest.json",
+        "https://yastream.tamthai.de/eyJjYXRhbG9ncyI6WyJraXNza2guc2VyaWVzLktvcmVhbiIsImtpc3NraC5tb3ZpZS5DaGluZXNlIiwia2lzc2toLnNlcmllcy5DaGluZXNlIiwia2lzc2toLm1vdmllLlRoYWkiLCJraXNza2gubW92aWUuUGhpbGlwcGluZSIsImtpc3NraC5zZXJpZXMuUGhpbGlwcGluZSIsImtpc3NraC5tb3ZpZS5Lb3JlYW4iLCJraXNza2guc2VyaWVzLlRoYWkiLCJraXNza2gubW92aWUuSG9uZ2tvbmciLCJraXNza2guc2VyaWVzLkhvbmdrb25nIiwia2lzc2toLm1vdmllLlRhaXdhbmVzZSIsImtpc3NraC5zZXJpZXMuVGFpd2FuZXNlIiwia2lzc2toLm1vdmllLkphcGFuZXNlIiwia2lzc2toLnNlcmllcy5KYXBhbmVzZSIsImtpc3NraC5tb3ZpZS5VUyIsImtpc3NraC5zZXJpZXMuVVMiLCJvbmV0b3VjaHR2LnNlcmllcy5Lb3JlYW4iLCJraXNzYmFlLm1vdmllLktvcmVhbiIsImtpc3NiYWUuc2VyaWVzLktvcmVhbiIsImtpc3NiYWUubW92aWUuQ2hpbmVzZSIsImtpc3NiYWUuc2VyaWVzLkNoaW5lc2UiLCJraXNzYmFlLm1vdmllLkphcGFuZXNlIiwia2lzc2JhZS5zZXJpZXMuSmFwYW5lc2UiLCJraXNzYmFlLm1vdmllLkhvbmdLb25nIiwia2lzc2JhZS5tb3ZpZS5UYWl3YW5lc2UiLCJraXNzYmFlLnNlcmllcy5Ib25nS29uZyIsImtpc3NiYWUuc2VyaWVzLlRhaXdhbmVzZSIsImtpc3NiYWUubW92aWUuVGhhaSIsImtpc3NiYWUuc2VyaWVzLlRoYWkiLCJraXNzYmFlLm1vdmllLlVTIiwia2lzc2JhZS5zZXJpZXMuVVMiLCJraXNzYmFlLnNlcmllcy5TZWFyY2giLCJraXNzYmFlLm1vdmllLlNlYXJjaCIsIm9uZXRvdWNodHYuc2VyaWVzLlNlYXJjaCIsImFzaWFudHYuc2VyaWVzLlNlYXJjaCIsImFzaWFudHYubWoutmlldyIsImtpc3NiYWUuc2VyaWVzLlNlYXJjaCIsImtpc3NiYWUubW92aWUuU2VhcmNoIiwiaWRyYW1hLnNlcmllcy5pRHJhbWEiLCJpZHJhbWEuc2VyaWVzLlNlYXJjaCJdLCJjYXRhbG9nIjpbImtpc3NraCIsIm9uZXRvdWNodHYiLCJhc2lhbnR2Iiwia2lzc2JhZSJdLCJzdHJlYW0iOlsia2lzc2toIiwib25ldG91Y2h0diIsImFzaWFudHYiLCJraXNzYmFlIl0sIm5zZnciOnRydWUsImluZm8iOnRydWUsIm1ldGEiOnRydWUsInBvc3RlciI6InJwZGIiLCJwb3N0ZXJVcmwiOiIiLCJtZnBVcmwiOiIiLCJ0YktleSI6IiIsIm1mcFBhc3MiOiIifQ/manifest.json",
+        "https://iracemaflix-addon.eu.cc/manifest.json",
+        "https://gtsubs.strem.top/id/manifest.json",
+        "https://cncverse.dpdns.org/u/p_4lmdrs48hzo43a/manifest.json",
+        "https://pipe.boringways.workers.dev/manifest.json",
+        "https://torrent-catalogs.strem.fun/manifest.json",
+        "https://uss.ezerche.com/c/cp_372bd39a1d4df811e6fa995994c0f41c_M5-HQu1-SBJBRDzUiwrcQdYJoFGvWmQPna0nVEW4PqU/manifest.json",
+        "https://hd.plavio.site/u/k2D6G5qhtwg8okGEZkjpXw/manifest.json",
+        "https://v2.stravo.site/local:org/manifest.json",
+        "https://streamx.electron.al/waduk_u_73cdff5ba6fb52cd9af4/manifest.json",
+        "https://muvibox.znzcloud.my.id/manifest.json",
+        "https://k-drama-kq1pjckm.on-forge.com/manifest.json",
+        "https://watchhub.strem.io/manifest.json",
+        "https://stream.pencarimovie.com/eyJ2IjoxLCJjIjoxLCJlIjpbInBtX21vdmllc19qYXBhbiIsInBtX21vdmllc19rb3JlYW4iLCJwbV9tb3ZpZXNfcGhpbGlwcGluZXMiLCJwbV9tb3ZpZXNfdGhhaSIsInBtX3Nlcmllc19qYXBhbiIsInBtX3Nlcmllc19waGlsaXBwaW5lcyIsInBtX3Nlcmllc190aGFpIl0sInMiOnsibGFuZ3VhZ2VzIjp7ImtobWVyIjpmYWxzZSwidGFnYWxvZyI6ZmFsc2UsIm1hbGF5IjpmYWxzZSwiaGluZGkiOmZhbHNlLCJ2aWV0bmFtZXNlIjpmYWxzZSwibGFvcyI6ZmFsc2UsImJlbmdhbGkiOmZhbHNlLCJwZXJzaWFuIjpmYWxzZSwiZnJlbmNoIjpmYWxzZSwicnVzc2lhbiI6ZmFsc2UsInBvbGlzaCI6ZmFsc2UsIm5lcGFsaSI6ZmFsc2UsInJvbWFuaWFuIjpmYWxzZSwic3dlZGlzaCI6ZmFsc2UsImZpbm5pc2giOmZhbHNlLCJtdWx0aSI6ZmFsc2UsImR1YmJlZCI6ZmFsc2UsImN6ZWNoIjpmYWxzZSwic2luaGFsYSI6ZmFsc2UsImhlYnJldyI6ZmFsc2UsInBvcnR1Z3Vlc2UiOmZhbHNlLCJnZXJtYW4iOmZhbHNlLCJ0dXJraXNoIjpmYWxzZSwidGFtaWwiOmZhbHNlLCJidXJtZXNlIjpmYWxzZSwidGVsdWd1IjpmYWxzZSwiaXRhbGlhbiI6ZmFsc2UsImR1dGNoIjpmYWxzZSwic3BhbmlzaCI6ZmFsc2UsImdyZWVrIjpmYWxzZSwidWtyYWluaWFuIjpmYWxzZSwiaHVuZ2FyaWFuIjpmYWxzZSwiZGFuaXNoIjpmYWxzZX0sImV4Y2x1ZGVfY2FtIjp0cnVlfX0/manifest.json",
+        "https://e1fc7808b5de-stremio-vivamax.baby-beamup.club/manifest.json",
+        "https://vm-oracle.duckdns.org/manifest.json",
+        "https://m.nuvibox.workers.dev/c/qualities=1080p,2160p,720p|langs=english,korean/manifest.json",
+        "https://6172e63fd702-del-kdrama-series-movies.baby-beamup.club/manifest.json",
+        "https://stremio.flixai.app/u/e3bc3012-aac3-4fce-9d14-ca61527979c4/manifest.json",
+        "https://moviezz.pxxl.pro/u/df972d49b518fd28defa5b548d626fec/manifest.json",
+        "https://kisskh.znzcloud.my.id/manifest.json",
+        "https://dindz-addon.onrender.com/manifest.json",
+        "https://muvindo.inulpc.web.id/manifest.json",
+    )
+
 
     data class Addon(val url: String, val manifest: Manifest, val enabled: Boolean) {
         val base get() = url.removeSuffix("/manifest.json")
