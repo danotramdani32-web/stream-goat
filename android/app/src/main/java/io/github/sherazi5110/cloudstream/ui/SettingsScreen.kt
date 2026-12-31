@@ -1015,39 +1015,46 @@ private fun NetworkSection() {
 
 @Composable
 private fun AboutSection() {
+@Composable
+private fun AboutSection() {
     val context = LocalContext.current
-    val versionName = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: io.github.sherazi5110.cloudstream.BuildConfig.VERSION_NAME }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp)) {
-        Logo(48.dp)
-        Column(Modifier.padding(start = 12.dp)) {
-            Text("Stream Goat", style = MaterialTheme.typography.headlineSmall)
-            Text("Version ${versionName ?: "?"}", style = MaterialTheme.typography.bodySmall)
-            Text("Created by Syed Ali Hamza", style = MaterialTheme.typography.bodyMedium, color = Palette.accent)
+    val versionName = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
+            ?: io.github.sherazi5110.cloudstream.BuildConfig.VERSION_NAME
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 72.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = "Xstream Plus",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            Text(
+                text = "Version ${versionName ?: "?"}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Palette.muted,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            Text(
+                text = "satu aplikasi cloud(S)stremio",
+                style = MaterialTheme.typography.bodyLarge,
+                color = Palette.accent,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
         }
     }
-    PillButton("Source code on GitHub", null, primary = false, compact = true) {
-        com.lagradost.cloudstream3.CloudStreamApp.openBrowser("https://github.com/sherazi5110/stream-goat", context.findActivity())
-    }
-    PillButton("Join us on Reddit (r/StreamGoatplayer)", null, primary = false, compact = true, modifier = Modifier.padding(top = 8.dp)) {
-        com.lagradost.cloudstream3.CloudStreamApp.openBrowser("https://www.reddit.com/r/StreamGoatplayer/", context.findActivity())
-    }
-    // A problem without a crash: GitHub's new-issue page with the device and version filled in (a QR code on TVs).
-    PillButton("Report a glitch or problem", null, primary = false, compact = true, modifier = Modifier.padding(top = 8.dp)) {
-        // From Settings there's no screen to picture: the last steps say where it happened.
-        io.github.sherazi5110.cloudstream.GlitchReport.draft = io.github.sherazi5110.cloudstream.GlitchReport.Draft(
-            "Settings (reported from Settings → About)", io.github.sherazi5110.cloudstream.GlitchReport.steps(), null)
-    }
-    Hint(if (App.isTv) "Tip: to include a picture of a screen, choose Report a glitch in the profile menu (top right) or the player's top bar."
-        else "Tip: to include a picture of a screen, shake the phone there, choose Report a glitch in the profile menu, or tap the bug button in the player.")
-    if (!App.isTv) {
-        var shake by remember { mutableStateOf(io.github.sherazi5110.cloudstream.Settings.shakeToReport) }
-        SwitchRow("Shake to report a glitch", "A firm shake opens Report a glitch with a picture of the screen", shake) {
-            shake = it; io.github.sherazi5110.cloudstream.Settings.shakeToReport = it
-        }
-    }
-    Hint("GPL-3.0. Extensions and their content come from third parties; this app hosts nothing.")
-    Hint("Profile avatars from DiceBear (dicebear.com): Adventurer and Lorelei by Lisa Wischofsky, Big Smile by Ashley Seo, Micah by Micah Lanier, Personas by Draftbit (CC BY 4.0; Lorelei CC0), Notionists by Zoish (CC0), Avataaars by Pablo Stanley (free for any use).")
 }
+
 
 /** Settings → Metadata & integrations → Torrents: off until the person has read what it means. */
 @Composable
