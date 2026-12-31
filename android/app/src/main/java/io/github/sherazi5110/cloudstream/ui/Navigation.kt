@@ -129,12 +129,12 @@ fun TopNav(modifier: Modifier = Modifier) {
     }
 }
 
-/** "Stream Goat" with the goat word in the accent. */
+/** "Xstream Plus" with the goat word in the accent. */
 @Composable
 private fun Wordmark(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text("Stream", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Palette.text, fontFamily = Inter)
-        Text("Goat", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Palette.accent, fontFamily = Inter, modifier = Modifier.padding(start = 4.dp))
+        Text("Xstream", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Palette.text, fontFamily = Inter)
+        Text("Plus", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Palette.accent, fontFamily = Inter, modifier = Modifier.padding(start = 4.dp))
     }
 }
 
