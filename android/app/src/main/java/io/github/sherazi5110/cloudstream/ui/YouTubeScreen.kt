@@ -118,7 +118,7 @@ private object YtTab {
      */
     val homeChips = mutableStateListOf<Pair<String, YtPage>>()
     var homeChip by mutableStateOf<YtPage?>(null)
-    val topics = listOf("Music", "Bollywood", "Technology", "Live", "News", "Gaming", "Sports")
+    val topics = listOf("Music", "Technology", "Live", "News", "Gaming", "Sports")
     fun loadChips(scope: CoroutineScope) {
         if (homeChips.isNotEmpty()) return
         homeChips += topics.map { it to YtPage.Topic(it) }
