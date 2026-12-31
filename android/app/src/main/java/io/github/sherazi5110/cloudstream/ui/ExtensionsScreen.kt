@@ -84,6 +84,17 @@ fun ExtensionsScreen() {
     var adding by remember { mutableStateOf(PendingRepo.url != null) }
     var busy by remember { mutableStateOf(false) }
 
+    LaunchedEffect(version) {
+        repos = RepositoryManager.getRepositories()
+    }
+
+    LaunchedEffect(Unit) {
+        val added = withContext(Dispatchers.IO) { RepositoryManager.preinstallRepositories() }
+        if (added.isNotEmpty()) {
+            repos = RepositoryManager.getRepositories()
+        }
+    }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri ?: return@rememberLauncherForActivityResult
         scope.launch {
@@ -124,7 +135,9 @@ fun ExtensionsScreen() {
                     PillButton("Update all", Icons.Filled.Refresh, primary = false, compact = true) {
                         busy = true
                         scope.launch {
+                            withContext(Dispatchers.IO) { RepositoryManager.preinstallRepositories() }
                             val updated = withContext(Dispatchers.IO) { PluginManager.updateAll() }
+                            repos = RepositoryManager.getRepositories()
                             busy = false
                             App.toast(if (updated.isEmpty()) "Everything is up to date" else "Updated ${updated.joinToString()}")
                         }
