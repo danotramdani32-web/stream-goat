@@ -1015,18 +1015,15 @@ private fun NetworkSection() {
 
 @Composable
 private fun AboutSection() {
-@Composable
-private fun AboutSection() {
     val context = LocalContext.current
     val versionName = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
             ?: io.github.sherazi5110.cloudstream.BuildConfig.VERSION_NAME
     }
-
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 72.dp),
+            .padding(vertical = 64.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -1034,7 +1031,7 @@ private fun AboutSection() {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = "Xstream Plus",
+                text = "XStream Plus",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -1046,7 +1043,7 @@ private fun AboutSection() {
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
             Text(
-                text = "satu aplikasi cloud(S)stremio",
+                text = "Satu aplikasi Cloud(s)Stremio",
                 style = MaterialTheme.typography.bodyLarge,
                 color = Palette.accent,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -1054,6 +1051,7 @@ private fun AboutSection() {
         }
     }
 }
+
 
 
 /** Settings → Metadata & integrations → Torrents: off until the person has read what it means. */
