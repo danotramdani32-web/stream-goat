@@ -50,13 +50,6 @@ object StremioAddons {
     const val STREAMING_CATALOGS = "https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club/manifest.json"
 
     /** Installed for everyone, in this order (Home starts on the first). Each only once: a removed one stays removed. */
-    /** Cinemeta, Stremio's own catalog of films and series (metadata only, no streams). */
-    const val CINEMETA = "https://v3-cinemeta.strem.io/manifest.json"
-
-    /** Streaming Catalogs: what's trending on Netflix, HBO Max, Disney+, Prime Video and Apple TV+ (catalogs only). */
-    const val STREAMING_CATALOGS = "https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club/manifest.json"
-
-    /** Installed for everyone, in this order (Home starts on the first). Each only once: a removed one stays removed. */
     @Volatile var preinstalled = listOf(
         STREAMING_CATALOGS,
         CINEMETA,
