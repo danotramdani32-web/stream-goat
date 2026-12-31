@@ -60,7 +60,7 @@ android {
         release {
             // Extensions are loaded at runtime and call into the library, Jackson, OkHttp, jsoup, Rhino…
             // by name, so nothing may be renamed or removed.
-            isMinifyEnabled = true
+            isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
